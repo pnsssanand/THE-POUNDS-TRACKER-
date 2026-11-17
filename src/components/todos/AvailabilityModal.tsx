@@ -36,7 +36,7 @@ import type { WeeklyAvailability, DayOfWeek, TimeSlot } from "@/types";
 interface AvailabilityModalProps {
   open: boolean;
   onOpenChange: (open: boolean) => void;
-  uid?: string;
+  uid?: string | undefined;
   initialAvailability: WeeklyAvailability;
   onSaved: (newAvailability: WeeklyAvailability) => void;
 }

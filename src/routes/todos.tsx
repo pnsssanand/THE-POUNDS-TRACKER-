@@ -81,9 +81,9 @@ function TodoListPage() {
   const [completingTask, setCompletingTask] = useState<TodoTask | null>(null);
   const [viewingCompletedTask, setViewingCompletedTask] = useState<TodoTask | null>(null);
   const [schedulePreset, setSchedulePreset] = useState<{
-    date?: string;
-    startTime?: string;
-    endTime?: string;
+    date?: string | undefined;
+    startTime?: string | undefined;
+    endTime?: string | undefined;
   } | null>(null);
 
   // Search & Filter state
@@ -268,16 +268,16 @@ function TodoListPage() {
   // Save Task (Add or Update)
   const handleSaveScheduledTask = async (taskData: {
     title: string;
-    description?: string;
+    description?: string | undefined;
     dueDate: string;
-    dueTime?: string;
-    startTime?: string;
-    endTime?: string;
-    timeSlotId?: string;
-    timeSlotLabel?: string;
+    dueTime?: string | undefined;
+    startTime?: string | undefined;
+    endTime?: string | undefined;
+    timeSlotId?: string | undefined;
+    timeSlotLabel?: string | undefined;
     priority: TaskPriority;
     category: string;
-    status?: "scheduled" | "completed";
+    status?: ("scheduled" | "completed") | undefined;
   }) => {
     if (!uid) return;
 
@@ -515,11 +515,11 @@ function TodoListPage() {
       <span
         className={cn(
           "inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] font-bold uppercase tracking-wider border",
-          config.color
+          config?.color || "text-amber-700 bg-amber-50"
         )}
       >
         {p === "high" && <Flame className="w-3 h-3 text-red-500 fill-red-500" />}
-        {config.label}
+        {config?.label || p}
       </span>
     );
   };
@@ -1119,7 +1119,7 @@ function TodoListPage() {
           handleOpenScheduleNew(date, startTime, endTime);
         }}
         onEditTask={(task) => handleEdit(task)}
-        onToggleTask={(task) => handleToggle(task)}
+        onToggleTask={(task) => handleRequestComplete(task)}
         onCompleteTaskRequest={(task) => setCompletingTask(task)}
         onViewCompletedTask={(task) => setViewingCompletedTask(task)}
         onDeleteTask={(task) => handleDelete(task)}

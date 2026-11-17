@@ -39,21 +39,21 @@ interface ScheduleTaskModalProps {
   availability: WeeklyAvailability;
   allTasks: TodoTask[];
   editingTask: TodoTask | null;
-  defaultDate?: string;
-  defaultStartTime?: string;
-  defaultEndTime?: string;
+  defaultDate?: string | undefined;
+  defaultStartTime?: string | undefined;
+  defaultEndTime?: string | undefined;
   onSave: (taskData: {
     title: string;
-    description?: string;
+    description?: string | undefined;
     dueDate: string;
-    dueTime?: string;
-    startTime?: string;
-    endTime?: string;
-    timeSlotId?: string;
-    timeSlotLabel?: string;
+    dueTime?: string | undefined;
+    startTime?: string | undefined;
+    endTime?: string | undefined;
+    timeSlotId?: string | undefined;
+    timeSlotLabel?: string | undefined;
     priority: TaskPriority;
     category: string;
-    status?: "scheduled" | "completed";
+    status?: ("scheduled" | "completed") | undefined;
   }) => Promise<void>;
 }
 
