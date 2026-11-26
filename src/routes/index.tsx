@@ -15,6 +15,7 @@ import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContaine
 import { Alert, AlertDescription, AlertTitle } from "../components/ui/alert";
 import { PoundSterling, TrendingUp, TrendingDown, Clock, PiggyBank, Calendar, Wallet, Landmark, Edit2, AlertCircle, ArrowLeftRight, ChevronRight, RefreshCw } from "lucide-react";
 import { syncLiveGbpToInrRate, useLiveGbpRate } from "../services/exchangeRateService";
+import { toast } from "sonner";
 
 export const Route = createFileRoute("/")({
   component: Index,
@@ -95,8 +96,13 @@ function Dashboard({ user }: { user: any }) {
     setIsSyncingLiveRate(true);
     try {
       const live = await syncLiveGbpToInrRate(user.uid);
-      if (live && settings && setSettings) {
-        setSettings({ ...settings, gbpToInrRate: live });
+      if (live) {
+        if (settings && setSettings) {
+          setSettings({ ...settings, gbpToInrRate: live });
+        }
+        toast.success(`Synced live rate: £1 = ₹${live.toFixed(2)}`);
+      } else {
+        toast.error("Could not fetch live exchange rate");
       }
     } finally {
       setIsSyncingLiveRate(false);

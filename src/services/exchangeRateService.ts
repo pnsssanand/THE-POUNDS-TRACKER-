@@ -6,19 +6,11 @@ const LAST_FETCH_KEY = "pt_gbp_rate_last_fetched_at";
 
 /**
  * Fetch live GBP -> INR exchange rate from free public APIs with fallbacks.
+ * Prioritizes Frankfurter (ECB daily/live reference) and currency-api, then open.er-api.
  * Returns the rate rounded to 2 decimal places, or null if all providers fail.
  */
 export async function fetchLiveGbpToInrRate(): Promise<number | null> {
   const providers: Array<() => Promise<number | null>> = [
-    async () => {
-      const res = await fetch("https://open.er-api.com/v6/latest/GBP", {
-        cache: "no-store",
-      });
-      if (!res.ok) return null;
-      const data = await res.json();
-      const rate = Number(data?.rates?.INR);
-      return Number.isFinite(rate) && rate > 0 ? rate : null;
-    },
     async () => {
       const res = await fetch(
         "https://api.frankfurter.app/latest?from=GBP&to=INR",
@@ -37,6 +29,15 @@ export async function fetchLiveGbpToInrRate(): Promise<number | null> {
       if (!res.ok) return null;
       const data = await res.json();
       const rate = Number(data?.gbp?.inr);
+      return Number.isFinite(rate) && rate > 0 ? rate : null;
+    },
+    async () => {
+      const res = await fetch("https://open.er-api.com/v6/latest/GBP", {
+        cache: "no-store",
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      const rate = Number(data?.rates?.INR);
       return Number.isFinite(rate) && rate > 0 ? rate : null;
     },
   ];
@@ -63,10 +64,10 @@ export async function syncLiveGbpToInrRate(uid?: string): Promise<number | null>
   const rate = await fetchLiveGbpToInrRate();
   if (rate === null) return null;
 
-  setStoredGbpRate(rate);
   if (typeof window !== "undefined") {
     localStorage.setItem(LAST_FETCH_KEY, Date.now().toString());
   }
+  setStoredGbpRate(rate);
 
   if (uid) {
     try {
@@ -92,13 +93,17 @@ export function getLastGbpRateFetchTime(): number | null {
  * updates whenever a new live rate is synced across the app.
  */
 export function useLiveGbpRate(preferredRate?: number): number {
-  const [rate, setRate] = useState<number>(() => preferredRate || getStoredGbpRate());
+  const [rate, setRate] = useState<number>(() => {
+    if (getLastGbpRateFetchTime()) {
+      return getStoredGbpRate();
+    }
+    return preferredRate && preferredRate > 0 ? preferredRate : getStoredGbpRate();
+  });
 
   useEffect(() => {
-    const stored = getStoredGbpRate();
-    if (stored && stored !== rate) {
-      setRate(stored);
-    } else if (preferredRate && preferredRate > 0 && !getLastGbpRateFetchTime()) {
+    if (getLastGbpRateFetchTime()) {
+      setRate(getStoredGbpRate());
+    } else if (preferredRate && preferredRate > 0) {
       setRate(preferredRate);
     }
   }, [preferredRate]);
