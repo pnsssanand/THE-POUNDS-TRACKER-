@@ -1,0 +1,148 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { useState, useEffect } from "react";
+import { useAuth } from "../contexts/AuthContext";
+import {
+  subscribeKitchenItems,
+  subscribePriceComparisons,
+} from "../services/kitchenService";
+import { subscribeShoppingItems } from "../services/shoppingService";
+import { getSettings } from "../services/userService";
+import { getStoredGbpRate, setStoredGbpRate } from "../lib/format";
+import type {
+  KitchenItem,
+  PriceComparisonItem,
+  ShoppingItem,
+  UserSettings,
+} from "../types";
+import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
+import { ChefHat, Package, Scale } from "lucide-react";
+import { KitchenInventoryTab } from "../components/kitchen/KitchenInventoryTab";
+import { PriceComparisonTab } from "../components/kitchen/PriceComparisonTab";
+
+export const Route = createFileRoute("/kitchen")({
+  component: KitchenPage,
+});
+
+export function KitchenPage() {
+  const { user } = useAuth();
+  const uid = user?.uid;
+
+  const [kitchenItems, setKitchenItems] = useState<KitchenItem[]>([]);
+  const [shoppingItems, setShoppingItems] = useState<ShoppingItem[]>([]);
+  const [comparisonItems, setComparisonItems] = useState<PriceComparisonItem[]>([]);
+  const [settings, setSettings] = useState<UserSettings | null>(null);
+  const [loadingKitchen, setLoadingKitchen] = useState(true);
+  const [loadingComparison, setLoadingComparison] = useState(true);
+
+  useEffect(() => {
+    if (!uid) return;
+
+    getSettings(uid).then((s) => {
+      setSettings(s);
+      if (s?.gbpToInrRate) {
+        setStoredGbpRate(s.gbpToInrRate);
+      }
+    });
+
+    const unsubKitchen = subscribeKitchenItems(
+      uid,
+      (rows) => {
+        setKitchenItems(rows);
+        setLoadingKitchen(false);
+      },
+      (err) => {
+        console.error("Failed to load kitchen items:", err);
+        setLoadingKitchen(false);
+      },
+    );
+
+    const unsubShopping = subscribeShoppingItems(
+      uid,
+      (rows) => {
+        setShoppingItems(rows);
+      },
+      (err) => {
+        console.error("Failed to load shopping items:", err);
+      },
+    );
+
+    const unsubComparison = subscribePriceComparisons(
+      uid,
+      (rows) => {
+        setComparisonItems(rows);
+        setLoadingComparison(false);
+      },
+      (err) => {
+        console.error("Failed to load price comparisons:", err);
+        setLoadingComparison(false);
+      },
+    );
+
+    return () => {
+      unsubKitchen();
+      unsubShopping();
+      unsubComparison();
+    };
+  }, [uid]);
+
+  if (!uid) return null;
+
+  const gbpRate = settings?.gbpToInrRate || getStoredGbpRate();
+  const lowStockCount = kitchenItems.filter((i) => (i.remainingPercent ?? 0) < 20).length;
+
+  return (
+    <div className="p-4 md:p-8 max-w-7xl mx-auto space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
+      {/* Header */}
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div>
+          <div className="flex items-center gap-2.5">
+            <h1 className="text-3xl font-bold tracking-tight">Kitchen &amp; Price Compare</h1>
+            <div className="w-8 h-8 rounded-lg bg-emerald-100 dark:bg-emerald-950/60 flex items-center justify-center text-emerald-600 dark:text-emerald-400">
+              <ChefHat className="w-5 h-5" />
+            </div>
+          </div>
+          <p className="text-zinc-500 mt-1 text-sm">
+            Track remaining kitchen stock (auto-adds below 20% to Shopping List) and compare UK vs India grocery prices.
+          </p>
+        </div>
+      </div>
+
+      {/* Two Sub-sections */}
+      <Tabs defaultValue="inventory" className="space-y-6">
+        <TabsList className="grid w-full sm:w-auto sm:inline-grid grid-cols-2 h-10">
+          <TabsTrigger value="inventory" className="flex items-center gap-2 text-xs sm:text-sm">
+            <Package className="w-4 h-4" />
+            <span>Kitchen Inventory</span>
+            {lowStockCount > 0 && (
+              <span className="ml-1 px-1.5 py-0.2 text-[10px] font-bold rounded-full bg-red-500 text-white">
+                {lowStockCount}
+              </span>
+            )}
+          </TabsTrigger>
+          <TabsTrigger value="comparison" className="flex items-center gap-2 text-xs sm:text-sm">
+            <Scale className="w-4 h-4" />
+            <span>UK vs India Prices</span>
+          </TabsTrigger>
+        </TabsList>
+
+        <TabsContent value="inventory" className="mt-0">
+          <KitchenInventoryTab
+            uid={uid}
+            kitchenItems={kitchenItems}
+            shoppingItems={shoppingItems}
+            loading={loadingKitchen}
+          />
+        </TabsContent>
+
+        <TabsContent value="comparison" className="mt-0">
+          <PriceComparisonTab
+            uid={uid}
+            items={comparisonItems}
+            gbpRate={gbpRate}
+            loading={loadingComparison}
+          />
+        </TabsContent>
+      </Tabs>
+    </div>
+  );
+}

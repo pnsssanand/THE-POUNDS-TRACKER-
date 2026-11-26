@@ -15,6 +15,22 @@ import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs"
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
 import { Badge } from "../components/ui/badge";
 import { Progress } from "../components/ui/progress";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+  DialogDescription,
+  DialogFooter,
+} from "../components/ui/dialog";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "../components/ui/table";
 import { 
   BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer,
   PieChart, Pie, Cell, LineChart, Line, Legend, AreaChart, Area
@@ -23,7 +39,7 @@ import { Button } from "../components/ui/button";
 import { 
   RefreshCw, TrendingUp, TrendingDown, ArrowUpRight, ArrowDownRight, 
   Crown, PieChart as PieChartIcon, Activity, Flame, ShoppingBag, 
-  Wallet, Layers
+  Wallet, Layers, ChevronRight
 } from "lucide-react";
 
 export const Route = createFileRoute("/reports")({
@@ -62,6 +78,7 @@ function ReportsPage() {
   const [loading, setLoading] = useState(true);
   const [selectedMonth, setSelectedMonth] = useState(monthKey());
   const [flowView, setFlowView] = useState<"daily" | "cumulative">("daily");
+  const [selectedCategory, setSelectedCategory] = useState<string | null>(null);
 
   const loadData = async () => {
     if (!uid) return;
@@ -612,9 +629,15 @@ function ReportsPage() {
                 No expenses recorded for this month.
               </div>
             ) : (
-              <div className="space-y-4">
+              <div className="space-y-3">
                 {categoryStats.map((cat, idx) => (
-                  <div key={cat.category} className="space-y-1.5">
+                  <button
+                    key={cat.category}
+                    type="button"
+                    onClick={() => setSelectedCategory(cat.category)}
+                    className="w-full text-left space-y-1.5 p-2 -mx-2 rounded-lg hover:bg-zinc-50 dark:hover:bg-zinc-900/70 transition-colors cursor-pointer group"
+                    title={`Click to view all ${cat.category} expenses`}
+                  >
                     <div className="flex items-center justify-between text-sm">
                       <div className="flex items-center gap-2">
                         <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] font-bold ${
@@ -624,7 +647,7 @@ function ReportsPage() {
                         }`}>
                           {idx + 1}
                         </span>
-                        <span className="font-semibold text-zinc-800 dark:text-zinc-200">
+                        <span className="font-semibold text-zinc-800 dark:text-zinc-200 group-hover:text-emerald-600 dark:group-hover:text-emerald-400 transition-colors">
                           {cat.category}
                         </span>
                         {idx === 0 && (
@@ -636,13 +659,16 @@ function ReportsPage() {
                           ({cat.count} {cat.count === 1 ? "expense" : "expenses"})
                         </span>
                       </div>
-                      <div className="text-right">
-                        <span className="font-bold text-zinc-900 dark:text-zinc-100">
-                          {formatMoney(cat.amount)}
-                        </span>
-                        <span className="text-xs text-zinc-500 ml-2">
-                          ({cat.percentage.toFixed(1)}%)
-                        </span>
+                      <div className="text-right flex items-center gap-1.5">
+                        <div>
+                          <span className="font-bold text-zinc-900 dark:text-zinc-100">
+                            {formatMoney(cat.amount)}
+                          </span>
+                          <span className="text-xs text-zinc-500 ml-2">
+                            ({cat.percentage.toFixed(1)}%)
+                          </span>
+                        </div>
+                        <ChevronRight className="w-4 h-4 text-zinc-400 group-hover:text-emerald-600 group-hover:translate-x-0.5 transition-all" />
                       </div>
                     </div>
                     {/* Visual Progress Bar */}
@@ -655,7 +681,7 @@ function ReportsPage() {
                         }}
                       />
                     </div>
-                  </div>
+                  </button>
                 ))}
               </div>
             )}
@@ -720,6 +746,106 @@ function ReportsPage() {
           </CardContent>
         </Card>
       </div>
+
+      {/* Category Expenses Breakdown Dialog */}
+      <Dialog
+        open={Boolean(selectedCategory)}
+        onOpenChange={(o) => {
+          if (!o) setSelectedCategory(null);
+        }}
+      >
+        <DialogContent className="max-w-2xl max-h-[85vh] flex flex-col p-0 overflow-hidden">
+          {selectedCategory && (() => {
+            const catExpenses = monthExpenses
+              .filter((e) => (e.category || "Other") === selectedCategory)
+              .sort((a, b) => b.date.localeCompare(a.date));
+            const catTotal = catExpenses.reduce((acc, e) => acc + e.amount, 0);
+
+            return (
+              <>
+                <DialogHeader className="p-5 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/60 shrink-0">
+                  <div className="flex items-center justify-between gap-3">
+                    <div>
+                      <DialogTitle className="text-lg font-bold flex items-center gap-2">
+                        <span>{selectedCategory} Expenses</span>
+                        <Badge variant="secondary" className="text-xs">
+                          {catExpenses.length} {catExpenses.length === 1 ? "item" : "items"}
+                        </Badge>
+                      </DialogTitle>
+                      <DialogDescription className="text-xs mt-0.5">
+                        All expenses recorded in {selectedCategory} for {selectedMonth}
+                      </DialogDescription>
+                    </div>
+                    <div className="text-right">
+                      <div className="text-xl font-bold text-zinc-900 dark:text-zinc-100">
+                        {formatMoney(catTotal)}
+                      </div>
+                      <div className="text-xs font-semibold text-zinc-500">
+                        ≈ {formatINR(catTotal)}
+                      </div>
+                    </div>
+                  </div>
+                </DialogHeader>
+
+                <div className="flex-1 overflow-y-auto p-4">
+                  {catExpenses.length === 0 ? (
+                    <div className="py-10 text-center text-sm text-zinc-500">
+                      No expenses found for this category.
+                    </div>
+                  ) : (
+                    <Table>
+                      <TableHeader>
+                        <TableRow>
+                          <TableHead>Date</TableHead>
+                          <TableHead>Purpose</TableHead>
+                          <TableHead>Payment</TableHead>
+                          <TableHead>Amount (INR)</TableHead>
+                          <TableHead className="text-right">Amount (£)</TableHead>
+                        </TableRow>
+                      </TableHeader>
+                      <TableBody>
+                        {catExpenses.map((exp) => (
+                          <TableRow key={exp.id}>
+                            <TableCell className="font-medium whitespace-nowrap text-xs">
+                              {formatDateUK(exp.date)}
+                            </TableCell>
+                            <TableCell>
+                              <div className="font-medium text-sm text-zinc-900 dark:text-zinc-100">
+                                {exp.purpose}
+                              </div>
+                              {exp.notes && (
+                                <div className="text-[11px] text-zinc-500 line-clamp-2 mt-0.5">
+                                  {exp.notes}
+                                </div>
+                              )}
+                            </TableCell>
+                            <TableCell className="text-xs text-zinc-500 capitalize">
+                              {exp.paymentMode}
+                              {exp.bankName ? ` (${exp.bankName})` : ""}
+                            </TableCell>
+                            <TableCell className="text-xs text-zinc-500">
+                              {formatINR(exp.amount)}
+                            </TableCell>
+                            <TableCell className="text-right font-bold whitespace-nowrap">
+                              {formatMoney(exp.amount)}
+                            </TableCell>
+                          </TableRow>
+                        ))}
+                      </TableBody>
+                    </Table>
+                  )}
+                </div>
+
+                <DialogFooter className="p-4 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 shrink-0">
+                  <Button size="sm" onClick={() => setSelectedCategory(null)}>
+                    Close
+                  </Button>
+                </DialogFooter>
+              </>
+            );
+          })()}
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

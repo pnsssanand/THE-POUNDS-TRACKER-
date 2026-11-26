@@ -211,3 +211,30 @@ export interface TimeSlot {
 
 export type WeeklyAvailability = Record<DayOfWeek, TimeSlot[]>;
 
+export interface KitchenItem {
+  id: string;
+  name: string;
+  category: string;
+  quantity: number;
+  unit: string;
+  remainingPercent: number; // 0 to 100
+  estimatedPrice?: number | undefined; // Optional UK price in GBP for auto-adding to shopping list
+  store?: string | undefined;
+  notes?: string | undefined;
+  createdAt?: string | undefined;
+  updatedAt?: string | undefined;
+}
+
+export interface PriceComparisonItem {
+  id: string;
+  name: string;
+  category: string;
+  quantity: number;
+  unit: string;
+  ukPriceGbp: number; // Price in UK (£) for this quantity
+  indiaPriceInr: number; // Price in India (₹) for the same quantity (0 if not yet entered)
+  notes?: string | undefined;
+  createdAt?: string | undefined;
+  updatedAt?: string | undefined;
+}
+
