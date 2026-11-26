@@ -5,7 +5,8 @@ import { getSettings, updateSettings } from "../services/userService";
 import { getSavings, addSaving, updateSaving, deleteSaving } from "../services/savingsService";
 import type { Saving, UserSettings } from "../types";
 import { hashPin } from "../lib/pin";
-import { formatMoney, formatINR, getStoredGbpRate } from "../lib/format";
+import { formatMoney, formatINR } from "../lib/format";
+import { useLiveGbpRate } from "../services/exchangeRateService";
 import { calculateTotalSavings } from "../lib/calc";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "../components/ui/card";
 import { Button } from "../components/ui/button";
@@ -27,7 +28,7 @@ function SavingsPage() {
   const [savings, setSavings] = useState<Saving[]>([]);
   const [loading, setLoading] = useState(true);
 
-  const gbpRate = settings?.gbpToInrRate || getStoredGbpRate();
+  const gbpRate = useLiveGbpRate(settings?.gbpToInrRate);
 
   // Vault state
   const [unlocked, setUnlocked] = useState(false);

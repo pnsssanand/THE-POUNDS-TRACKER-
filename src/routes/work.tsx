@@ -4,7 +4,8 @@ import { useAuth } from "../contexts/AuthContext";
 import { getWorkSessions, addWorkSession, updateWorkSession, deleteWorkSession } from "../services/workService";
 import { getSettings } from "../services/userService";
 import type { WorkSession, UserSettings } from "../types";
-import { formatMoney, formatINR, formatDateUK, formatHours, monthKey, getStoredGbpRate } from "../lib/format";
+import { formatMoney, formatINR, formatDateUK, formatHours, monthKey } from "../lib/format";
+import { useLiveGbpRate } from "../services/exchangeRateService";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
 import { Button } from "../components/ui/button";
@@ -28,7 +29,7 @@ function WorkPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedMonth, setSelectedMonth] = useState(monthKey());
 
-  const gbpRate = settings?.gbpToInrRate || getStoredGbpRate();
+  const gbpRate = useLiveGbpRate(settings?.gbpToInrRate);
   
   // Dialog state
   const [isOpen, setIsOpen] = useState(false);

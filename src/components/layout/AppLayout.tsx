@@ -2,6 +2,7 @@ import React, { useEffect, useState } from "react";
 import { Link, useLocation } from "@tanstack/react-router";
 import { useAuth } from "../../contexts/AuthContext";
 import { Home, Briefcase, Receipt, PieChart, Wallet, User as UserIcon, ShoppingCart, CheckSquare, ChefHat } from "lucide-react";
+import { syncLiveGbpToInrRate, getLastGbpRateFetchTime } from "../../services/exchangeRateService";
 
 export function AppLayout({ children }: { children: React.ReactNode }) {
   const { user, loading, firebaseError } = useAuth();
@@ -14,6 +15,31 @@ export function AppLayout({ children }: { children: React.ReactNode }) {
     }, 2000);
     return () => clearTimeout(timer);
   }, []);
+
+  // Automatically fetch and update live GBP -> INR exchange rate on startup and periodically
+  useEffect(() => {
+    if (!user?.uid) return;
+    const uid = user.uid;
+
+    syncLiveGbpToInrRate(uid);
+
+    const interval = setInterval(() => {
+      syncLiveGbpToInrRate(uid);
+    }, 30 * 60 * 1000); // Every 30 minutes
+
+    const handleFocus = () => {
+      const last = getLastGbpRateFetchTime();
+      if (!last || Date.now() - last > 15 * 60 * 1000) {
+        syncLiveGbpToInrRate(uid);
+      }
+    };
+
+    window.addEventListener("focus", handleFocus);
+    return () => {
+      clearInterval(interval);
+      window.removeEventListener("focus", handleFocus);
+    };
+  }, [user?.uid]);
 
   if (firebaseError) {
     return <>{children}</>;

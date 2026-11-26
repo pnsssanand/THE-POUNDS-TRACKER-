@@ -7,7 +7,8 @@ import {
 } from "../services/kitchenService";
 import { subscribeShoppingItems } from "../services/shoppingService";
 import { getSettings } from "../services/userService";
-import { getStoredGbpRate, setStoredGbpRate } from "../lib/format";
+import { setStoredGbpRate } from "../lib/format";
+import { useLiveGbpRate } from "../services/exchangeRateService";
 import type {
   KitchenItem,
   PriceComparisonItem,
@@ -87,7 +88,7 @@ export function KitchenPage() {
 
   if (!uid) return null;
 
-  const gbpRate = settings?.gbpToInrRate || getStoredGbpRate();
+  const gbpRate = useLiveGbpRate(settings?.gbpToInrRate);
   const lowStockCount = kitchenItems.filter((i) => (i.remainingPercent ?? 0) < 20).length;
 
   return (

@@ -13,7 +13,8 @@ import { monthStatus, generateMotivation } from "../lib/calc";
 import { formatMoney, formatINR, formatDateUK, getStoredGbpRate, setStoredGbpRate } from "../lib/format";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { Alert, AlertDescription, AlertTitle } from "../components/ui/alert";
-import { PoundSterling, TrendingUp, TrendingDown, Clock, PiggyBank, Calendar, Wallet, Landmark, Edit2, AlertCircle, ArrowLeftRight, ChevronRight } from "lucide-react";
+import { PoundSterling, TrendingUp, TrendingDown, Clock, PiggyBank, Calendar, Wallet, Landmark, Edit2, AlertCircle, ArrowLeftRight, ChevronRight, RefreshCw } from "lucide-react";
+import { syncLiveGbpToInrRate, useLiveGbpRate } from "../services/exchangeRateService";
 
 export const Route = createFileRoute("/")({
   component: Index,
@@ -78,18 +79,29 @@ function Dashboard({ user }: { user: any }) {
   const [earningsGoalInput, setEarningsGoalInput] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Present GBP Exchange Rate State
+  // Present GBP Exchange Rate State (automatically synced live)
   const [isRateModalOpen, setIsRateModalOpen] = useState(false);
-  const currentGbpRate = settings?.gbpToInrRate || getStoredGbpRate();
+  const currentGbpRate = useLiveGbpRate(settings?.gbpToInrRate);
   const [rateInput, setRateInput] = useState(currentGbpRate.toString());
   const [isSavingRate, setIsSavingRate] = useState(false);
+  const [isSyncingLiveRate, setIsSyncingLiveRate] = useState(false);
 
   useEffect(() => {
-    if (settings?.gbpToInrRate) {
-      setStoredGbpRate(settings.gbpToInrRate);
-      setRateInput(settings.gbpToInrRate.toString());
+    setRateInput(currentGbpRate.toString());
+  }, [currentGbpRate]);
+
+  const handleRefreshLiveRate = async () => {
+    if (!user?.uid) return;
+    setIsSyncingLiveRate(true);
+    try {
+      const live = await syncLiveGbpToInrRate(user.uid);
+      if (live && settings && setSettings) {
+        setSettings({ ...settings, gbpToInrRate: live });
+      }
+    } finally {
+      setIsSyncingLiveRate(false);
     }
-  }, [settings?.gbpToInrRate]);
+  };
 
   const handleRateSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -260,43 +272,57 @@ function Dashboard({ user }: { user: any }) {
               <ArrowLeftRight className="w-5 h-5" />
             </div>
             <div>
-              <div className="flex items-center gap-2">
+              <div className="flex items-center gap-2 flex-wrap">
                 <h3 className="font-semibold text-sm">Present GBP Price (Exchange Rate)</h3>
                 <span className="text-[10px] uppercase font-bold tracking-wider px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-900 text-emerald-800 dark:text-emerald-200">
-                  Active: ₹{currentGbpRate.toFixed(2)}
+                  Live Auto-Sync: ₹{currentGbpRate.toFixed(2)}
                 </span>
               </div>
               <p className="text-xs text-zinc-500 dark:text-zinc-400 mt-0.5">
-                Set today's GBP price in INR. All upcoming bills, savings, work entries, and expenses sync to this rate.
+                Automatically updates to the latest GBP to INR market rate. All savings, work entries, price comparisons, and expenses stay in sync.
               </p>
             </div>
           </div>
 
-          <form onSubmit={handleRateSubmit} className="flex items-center gap-2 w-full sm:w-auto">
-            <div className="relative flex-1 sm:w-36">
-              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-zinc-400">
-                ₹
-              </span>
-              <Input
-                type="number"
-                step="0.01"
-                min="1"
-                value={rateInput}
-                onChange={(e) => setRateInput(e.target.value)}
-                className="pl-7 pr-3 h-9 text-base font-bold bg-white dark:bg-zinc-900"
-                placeholder="110.00"
-                required
-              />
-            </div>
+          <div className="flex items-center gap-2 w-full sm:w-auto">
             <Button
-              type="submit"
+              type="button"
+              variant="outline"
               size="sm"
-              disabled={isSavingRate}
-              className="h-9 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-medium shrink-0"
+              onClick={handleRefreshLiveRate}
+              disabled={isSyncingLiveRate}
+              className="h-9 px-3 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 shrink-0"
+              title="Fetch latest GBP to INR rate now"
             >
-              {isSavingRate ? "Saving..." : "Update Rate"}
+              <RefreshCw className={`w-3.5 h-3.5 mr-1.5 ${isSyncingLiveRate ? "animate-spin" : ""}`} />
+              {isSyncingLiveRate ? "Syncing..." : "Sync Live"}
             </Button>
-          </form>
+            <form onSubmit={handleRateSubmit} className="flex items-center gap-2 flex-1 sm:flex-initial">
+              <div className="relative flex-1 sm:w-28">
+                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm font-bold text-zinc-400">
+                  ₹
+                </span>
+                <Input
+                  type="number"
+                  step="0.01"
+                  min="1"
+                  value={rateInput}
+                  onChange={(e) => setRateInput(e.target.value)}
+                  className="pl-7 pr-2 h-9 text-sm font-bold bg-white dark:bg-zinc-900"
+                  placeholder="110.00"
+                  required
+                />
+              </div>
+              <Button
+                type="submit"
+                size="sm"
+                disabled={isSavingRate}
+                className="h-9 px-3 bg-emerald-600 hover:bg-emerald-700 text-white font-medium shrink-0"
+              >
+                {isSavingRate ? "Saving..." : "Override"}
+              </Button>
+            </form>
+          </div>
         </CardContent>
       </Card>
 

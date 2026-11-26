@@ -38,6 +38,7 @@ import {
 } from "lucide-react";
 import { cn } from "../lib/utils";
 import { ShoppingBreakdownDialog } from "../components/expenses/ShoppingBreakdownDialog";
+import { useLiveGbpRate } from "../services/exchangeRateService";
 
 export const Route = createFileRoute("/expenses")({
   component: ExpensesPage,
@@ -76,7 +77,7 @@ function ExpensesPage() {
   const [savePreferred, setSavePreferred] = useState(false);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  const gbpRate = settings?.gbpToInrRate || getStoredGbpRate();
+  const gbpRate = useLiveGbpRate(settings?.gbpToInrRate);
 
   const handleSwapCurrency = () => {
     const next = currency === "GBP" ? "INR" : "GBP";
