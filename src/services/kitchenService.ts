@@ -94,10 +94,10 @@ export function computePriceComparison(
   const indiaPriceGbp =
     gbpToInrRate > 0 ? Math.round((indiaPriceInr / gbpToInrRate) * 100) / 100 : 0;
 
-  if (!indiaPriceInr || indiaPriceInr <= 0) {
+  if (!ukPriceGbp || ukPriceGbp <= 0 || !indiaPriceInr || indiaPriceInr <= 0) {
     return {
       ukPriceInr,
-      indiaPriceGbp: 0,
+      indiaPriceGbp,
       diffInr: 0,
       diffGbp: 0,
       variationPercent: 0,

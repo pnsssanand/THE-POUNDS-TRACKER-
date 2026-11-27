@@ -180,9 +180,11 @@ export function PriceComparisonTab({
     return { all: enrichedItems.length, small, medium, high, pending };
   }, [enrichedItems]);
 
-  // Overall summary across all saved items that have an India price entered
+  // Overall summary across all saved items that have both UK & India prices entered
   const overallSummary = useMemo(() => {
-    const compared = enrichedItems.filter((i) => i.indiaPriceInr > 0);
+    const compared = enrichedItems.filter(
+      (i) => i.ukPriceGbp > 0 && i.indiaPriceInr > 0,
+    );
     const totalUkGbp = compared.reduce((acc, i) => acc + i.ukPriceGbp, 0);
     const totalUkInr = compared.reduce((acc, i) => acc + i.stats.ukPriceInr, 0);
     const totalIndiaInr = compared.reduce((acc, i) => acc + i.indiaPriceInr, 0);
@@ -381,7 +383,7 @@ export function PriceComparisonTab({
               onClick={() => setVariationFilter("pending")}
               className="h-8 text-xs"
             >
-              Needs India Price ({tierCounts.pending})
+              Needs Price ({tierCounts.pending})
             </Button>
           )}
         </div>
@@ -450,7 +452,9 @@ export function PriceComparisonTab({
                 <TableBody>
                   {filteredItems.map((item) => {
                     const { stats } = item;
+                    const hasUkPrice = item.ukPriceGbp > 0;
                     const hasIndiaPrice = item.indiaPriceInr > 0;
+                    const hasBothPrices = hasUkPrice && hasIndiaPrice;
 
                     return (
                       <TableRow key={item.id}>
@@ -468,12 +472,25 @@ export function PriceComparisonTab({
                         </TableCell>
 
                         <TableCell>
-                          <div className="font-bold text-zinc-900 dark:text-zinc-100">
-                            {formatMoney(item.ukPriceGbp)}
-                          </div>
-                          <div className="text-xs text-zinc-500">
-                            ≈ {formatINR(item.ukPriceGbp, gbpRate)}
-                          </div>
+                          {hasUkPrice ? (
+                            <div>
+                              <div className="font-bold text-zinc-900 dark:text-zinc-100">
+                                {formatMoney(item.ukPriceGbp)}
+                              </div>
+                              <div className="text-xs text-zinc-500">
+                                ≈ {formatINR(item.ukPriceGbp, gbpRate)}
+                              </div>
+                            </div>
+                          ) : (
+                            <Button
+                              variant="outline"
+                              size="sm"
+                              onClick={() => handleOpenEdit(item)}
+                              className="h-7 text-xs border-blue-300 text-blue-700 hover:bg-blue-50 dark:border-blue-800 dark:text-blue-300"
+                            >
+                              + Add UK Price
+                            </Button>
+                          )}
                         </TableCell>
 
                         <TableCell>
@@ -499,7 +516,7 @@ export function PriceComparisonTab({
                         </TableCell>
 
                         <TableCell>
-                          {hasIndiaPrice ? (
+                          {hasBothPrices ? (
                             <div>
                               <div
                                 className={cn(
@@ -523,7 +540,7 @@ export function PriceComparisonTab({
                         </TableCell>
 
                         <TableCell>
-                          {hasIndiaPrice ? (
+                          {hasBothPrices ? (
                             <Badge
                               variant="outline"
                               className={cn(
@@ -650,9 +667,8 @@ export function PriceComparisonTab({
 
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
-                <Label>UK Price (£) *</Label>
+                <Label>UK Price (£)</Label>
                 <Input
-                  required
                   type="number"
                   step="0.01"
                   min="0"

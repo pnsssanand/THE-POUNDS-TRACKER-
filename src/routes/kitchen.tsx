@@ -1,9 +1,10 @@
 import { createFileRoute } from "@tanstack/react-router";
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useAuth } from "../contexts/AuthContext";
 import {
   subscribeKitchenItems,
   subscribePriceComparisons,
+  addPriceComparisonItem,
 } from "../services/kitchenService";
 import { subscribeShoppingItems } from "../services/shoppingService";
 import { getSettings } from "../services/userService";
@@ -34,6 +35,8 @@ export function KitchenPage() {
   const [settings, setSettings] = useState<UserSettings | null>(null);
   const [loadingKitchen, setLoadingKitchen] = useState(true);
   const [loadingComparison, setLoadingComparison] = useState(true);
+  const syncedComparisonNamesRef = useRef<Set<string>>(new Set());
+  const gbpRate = useLiveGbpRate(settings?.gbpToInrRate);
 
   useEffect(() => {
     if (!uid) return;
@@ -86,9 +89,47 @@ export function KitchenPage() {
     };
   }, [uid]);
 
+  // Automatically sync all existing and newly added Kitchen Inventory items into UK vs India Prices
+  useEffect(() => {
+    if (!uid || loadingKitchen || loadingComparison) return;
+
+    const existingNames = new Set(
+      comparisonItems.map((c) => c.name.trim().toLowerCase()),
+    );
+
+    const missingItems = kitchenItems.filter((k) => {
+      const normalized = k.name.trim().toLowerCase();
+      return (
+        normalized.length > 0 &&
+        !existingNames.has(normalized) &&
+        !syncedComparisonNamesRef.current.has(normalized)
+      );
+    });
+
+    if (missingItems.length === 0) return;
+
+    for (const item of missingItems) {
+      syncedComparisonNamesRef.current.add(item.name.trim().toLowerCase());
+    }
+
+    Promise.all(
+      missingItems.map((item) =>
+        addPriceComparisonItem(uid, {
+          name: item.name.trim(),
+          category: item.category || "Groceries",
+          quantity: item.quantity || 1,
+          unit: item.unit || "pcs",
+          ukPriceGbp: item.estimatedPrice || 0,
+          indiaPriceInr: 0,
+        }),
+      ),
+    ).catch((err) => {
+      console.error("Failed to sync kitchen items to price comparison:", err);
+    });
+  }, [uid, kitchenItems, comparisonItems, loadingKitchen, loadingComparison]);
+
   if (!uid) return null;
 
-  const gbpRate = useLiveGbpRate(settings?.gbpToInrRate);
   const lowStockCount = kitchenItems.filter((i) => (i.remainingPercent ?? 0) < 20).length;
 
   return (
