@@ -234,14 +234,21 @@ export function ShoppingPage() {
     const resolvedPrice = quickPrice
       ? parseFloat(quickPrice)
       : savedMatch?.ukPriceGbp || 0;
+    const packInfo = savedMatch
+      ? `Pack: ${savedMatch.quantity} ${savedMatch.unit}`
+      : undefined;
 
     try {
       await addShoppingItem(uid, {
         name: quickName.trim(),
         estimatedPrice: isNaN(resolvedPrice) ? 0 : resolvedPrice,
-        quantity: quickSelectedMeta?.quantity || savedMatch?.quantity || 1,
-        unit: quickSelectedMeta?.unit || savedMatch?.unit || "pcs",
+        quantity: 1,
+        unit:
+          savedMatch && savedMatch.quantity !== 1
+            ? "pack"
+            : quickSelectedMeta?.unit || savedMatch?.unit || "pcs",
         category: quickSelectedMeta?.category || savedMatch?.category || "Groceries",
+        notes: packInfo,
         isBought: false,
       });
       setQuickName("");
@@ -538,8 +545,12 @@ export function ShoppingPage() {
                         if (match && match.ukPriceGbp > 0) {
                           setPrice(match.ukPriceGbp.toFixed(2));
                           if (!editingId) {
-                            setUnit(match.unit || "pcs");
+                            setQuantity("1");
+                            setUnit(match.quantity !== 1 ? "pack" : match.unit || "pcs");
                             setCategory(match.category || "Groceries");
+                            if (match.quantity !== 1) {
+                              setNotes(`Pack: ${match.quantity} ${match.unit}`);
+                            }
                           }
                         }
                       }}
@@ -563,8 +574,12 @@ export function ShoppingPage() {
                                 setPrice("");
                               }
                               if (!editingId) {
-                                setUnit(item.unit || "pcs");
+                                setQuantity("1");
+                                setUnit(item.quantity !== 1 ? "pack" : item.unit || "pcs");
                                 setCategory(item.category || "Groceries");
+                                if (item.quantity !== 1) {
+                                  setNotes(`Pack: ${item.quantity} ${item.unit}`);
+                                }
                               }
                               setShowModalDropdown(false);
                             }}

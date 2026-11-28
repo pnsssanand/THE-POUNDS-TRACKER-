@@ -118,15 +118,19 @@ export function KitchenInventoryTab({
         ? item.estimatedPrice
         : savedPriceItem?.ukPriceGbp || 0;
 
+    const packQty = item.quantity || savedPriceItem?.quantity || 1;
+    const packUnit = item.unit || savedPriceItem?.unit || "pcs";
+    const packLabel = packQty !== 1 ? ` (${packQty} ${packUnit})` : "";
+
     await addShoppingItem(uid, {
       name: item.name.trim(),
       estimatedPrice: resolvedPrice,
-      quantity: item.quantity || savedPriceItem?.quantity || 1,
-      unit: item.unit || savedPriceItem?.unit || "pcs",
+      quantity: 1,
+      unit: packQty !== 1 ? "pack" : packUnit,
       category: item.category || savedPriceItem?.category || "Groceries",
       store: item.store || "",
       isBought: false,
-      notes: `Auto-added from Kitchen (${item.remainingPercent}% remaining)`,
+      notes: `Auto-added from Kitchen (${item.remainingPercent}% remaining)${packLabel}`,
     });
 
     toast.success(
