@@ -9,7 +9,7 @@ import {
   SHOPPING_CATEGORIES,
   SHOPPING_UNITS,
 } from "../../services/shoppingService";
-import type { KitchenItem, ShoppingItem } from "@/types";
+import type { KitchenItem, PriceComparisonItem, ShoppingItem } from "@/types";
 import { Card, CardContent, CardHeader, CardTitle } from "../ui/card";
 import { Button } from "../ui/button";
 import { Input } from "../ui/input";
@@ -50,6 +50,7 @@ interface KitchenInventoryTabProps {
   uid: string;
   kitchenItems: KitchenItem[];
   shoppingItems: ShoppingItem[];
+  comparisonItems: PriceComparisonItem[];
   loading: boolean;
 }
 
@@ -57,6 +58,7 @@ export function KitchenInventoryTab({
   uid,
   kitchenItems,
   shoppingItems,
+  comparisonItems,
   loading,
 }: KitchenInventoryTabProps) {
   const [searchTerm, setSearchTerm] = useState("");
@@ -89,7 +91,7 @@ export function KitchenInventoryTab({
     );
   };
 
-  // Auto-add item to shopping list when percentage drops below 20%
+  // Auto-add item to shopping list when percentage drops below 20%, fetching saved UK price if available
   const ensureInShoppingListIfLow = async (item: {
     name: string;
     remainingPercent: number;
@@ -107,19 +109,30 @@ export function KitchenInventoryTab({
       return;
     }
 
+    const normalized = item.name.trim().toLowerCase();
+    const savedPriceItem = comparisonItems.find(
+      (c) => c.name.trim().toLowerCase() === normalized,
+    );
+    const resolvedPrice =
+      item.estimatedPrice && item.estimatedPrice > 0
+        ? item.estimatedPrice
+        : savedPriceItem?.ukPriceGbp || 0;
+
     await addShoppingItem(uid, {
       name: item.name.trim(),
-      estimatedPrice: item.estimatedPrice || 0,
-      quantity: item.quantity || 1,
-      unit: item.unit || "pcs",
-      category: item.category || "Groceries",
+      estimatedPrice: resolvedPrice,
+      quantity: item.quantity || savedPriceItem?.quantity || 1,
+      unit: item.unit || savedPriceItem?.unit || "pcs",
+      category: item.category || savedPriceItem?.category || "Groceries",
       store: item.store || "",
       isBought: false,
       notes: `Auto-added from Kitchen (${item.remainingPercent}% remaining)`,
     });
 
     toast.success(
-      `"${item.name}" is below 20% (${item.remainingPercent}%) — automatically added to Shopping List!`,
+      `"${item.name}" is below 20% (${item.remainingPercent}%) — automatically added to Shopping List${
+        resolvedPrice > 0 ? ` (${formatMoney(resolvedPrice)})` : ""
+      }!`,
     );
   };
 

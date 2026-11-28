@@ -11,8 +11,9 @@ import {
   SHOPPING_UNITS,
 } from "../services/shoppingService";
 import { addExpense } from "../services/expenseService";
+import { subscribePriceComparisons } from "../services/kitchenService";
 import { getSettings, updateSettings } from "../services/userService";
-import type { ShoppingItem, UserSettings } from "../types";
+import type { PriceComparisonItem, ShoppingItem, UserSettings } from "../types";
 import { formatMoney, formatINR } from "../lib/format";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "../components/ui/card";
 import { Button } from "../components/ui/button";
@@ -63,6 +64,14 @@ export function ShoppingPage() {
   // Quick Add State
   const [quickName, setQuickName] = useState("");
   const [quickPrice, setQuickPrice] = useState("");
+  const [savedPriceItems, setSavedPriceItems] = useState<PriceComparisonItem[]>([]);
+  const [showQuickDropdown, setShowQuickDropdown] = useState(false);
+  const [quickSelectedMeta, setQuickSelectedMeta] = useState<{
+    unit?: string;
+    category?: string;
+    quantity?: number;
+  } | null>(null);
+  const [showModalDropdown, setShowModalDropdown] = useState(false);
 
   // Dialog State (Add/Edit)
   const [isOpen, setIsOpen] = useState(false);
@@ -149,8 +158,39 @@ export function ShoppingPage() {
       }
     );
 
-    return () => unsubscribe();
+    const unsubPrices = subscribePriceComparisons(
+      uid,
+      (rows) => setSavedPriceItems(rows),
+      (err) => console.error("Error subscribing to saved prices:", err),
+    );
+
+    return () => {
+      unsubscribe();
+      unsubPrices();
+    };
   }, [uid]);
+
+  const findSavedPriceItem = (itemName: string): PriceComparisonItem | undefined => {
+    const normalized = itemName.trim().toLowerCase();
+    if (!normalized) return undefined;
+    return savedPriceItems.find((p) => p.name.trim().toLowerCase() === normalized);
+  };
+
+  const quickSuggestions = useMemo(() => {
+    const q = quickName.trim().toLowerCase();
+    const list = q
+      ? savedPriceItems.filter((p) => p.name.toLowerCase().includes(q))
+      : savedPriceItems;
+    return list.slice(0, 8);
+  }, [savedPriceItems, quickName]);
+
+  const modalSuggestions = useMemo(() => {
+    const q = name.trim().toLowerCase();
+    const list = q
+      ? savedPriceItems.filter((p) => p.name.toLowerCase().includes(q))
+      : savedPriceItems;
+    return list.slice(0, 8);
+  }, [savedPriceItems, name]);
 
   // Statistics
   const totalItems = items.length;
@@ -190,17 +230,24 @@ export function ShoppingPage() {
     e.preventDefault();
     if (!uid || !quickName.trim()) return;
 
+    const savedMatch = findSavedPriceItem(quickName);
+    const resolvedPrice = quickPrice
+      ? parseFloat(quickPrice)
+      : savedMatch?.ukPriceGbp || 0;
+
     try {
       await addShoppingItem(uid, {
         name: quickName.trim(),
-        estimatedPrice: quickPrice ? parseFloat(quickPrice) : 0,
-        quantity: 1,
-        unit: "pcs",
-        category: "Groceries",
+        estimatedPrice: isNaN(resolvedPrice) ? 0 : resolvedPrice,
+        quantity: quickSelectedMeta?.quantity || savedMatch?.quantity || 1,
+        unit: quickSelectedMeta?.unit || savedMatch?.unit || "pcs",
+        category: quickSelectedMeta?.category || savedMatch?.category || "Groceries",
         isBought: false,
       });
       setQuickName("");
       setQuickPrice("");
+      setQuickSelectedMeta(null);
+      setShowQuickDropdown(false);
     } catch (err) {
       console.error("Failed to quick add item:", err);
     }
@@ -476,16 +523,74 @@ export function ShoppingPage() {
                   <DialogTitle>{editingId ? "Edit Shopping Item" : "Add to Shopping Cart"}</DialogTitle>
                 </DialogHeader>
                 <div className="grid gap-4 py-4">
-                  <div className="grid gap-2">
+                  <div className="grid gap-2 relative">
                     <Label htmlFor="item-name">Item Name</Label>
                     <Input
                       id="item-name"
                       value={name}
-                      onChange={(e) => setName(e.target.value)}
+                      onFocus={() => setShowModalDropdown(true)}
+                      onBlur={() => setTimeout(() => setShowModalDropdown(false), 150)}
+                      onChange={(e) => {
+                        const val = e.target.value;
+                        setName(val);
+                        setShowModalDropdown(true);
+                        const match = findSavedPriceItem(val);
+                        if (match && match.ukPriceGbp > 0) {
+                          setPrice(match.ukPriceGbp.toFixed(2));
+                          if (!editingId) {
+                            setUnit(match.unit || "pcs");
+                            setCategory(match.category || "Groceries");
+                          }
+                        }
+                      }}
                       placeholder="e.g. Basmati Rice, Milk, Eggs"
+                      autoComplete="off"
                       required
                       autoFocus
                     />
+                    {showModalDropdown && modalSuggestions.length > 0 && (
+                      <div className="absolute top-full left-0 right-0 z-50 mt-1 max-h-48 overflow-y-auto rounded-md border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-lg divide-y divide-zinc-100 dark:divide-zinc-800">
+                        {modalSuggestions.map((item) => (
+                          <button
+                            key={item.id}
+                            type="button"
+                            onMouseDown={(e) => {
+                              e.preventDefault();
+                              setName(item.name);
+                              if (item.ukPriceGbp > 0) {
+                                setPrice(item.ukPriceGbp.toFixed(2));
+                              } else {
+                                setPrice("");
+                              }
+                              if (!editingId) {
+                                setUnit(item.unit || "pcs");
+                                setCategory(item.category || "Groceries");
+                              }
+                              setShowModalDropdown(false);
+                            }}
+                            className="w-full px-3 py-2 text-left text-xs hover:bg-emerald-50 dark:hover:bg-emerald-950/40 flex items-center justify-between gap-2 cursor-pointer"
+                          >
+                            <div>
+                              <div className="font-semibold text-zinc-900 dark:text-zinc-100">
+                                {item.name}
+                              </div>
+                              <div className="text-[11px] text-zinc-500">
+                                {item.quantity} {item.unit} · {item.category}
+                              </div>
+                            </div>
+                            {item.ukPriceGbp > 0 ? (
+                              <span className="font-bold text-emerald-600 dark:text-emerald-400 shrink-0">
+                                {formatMoney(item.ukPriceGbp)}
+                              </span>
+                            ) : (
+                              <span className="text-[10px] text-zinc-400 shrink-0">
+                                Enter price
+                              </span>
+                            )}
+                          </button>
+                        ))}
+                      </div>
+                    )}
                   </div>
 
                   <div className="grid grid-cols-2 gap-4">
@@ -654,10 +759,67 @@ export function ShoppingPage() {
               <ShoppingCart className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-zinc-400" />
               <Input
                 value={quickName}
-                onChange={(e) => setQuickName(e.target.value)}
-                placeholder="Quick add item (e.g. Tomatoes, Bread, Oats)..."
+                onFocus={() => setShowQuickDropdown(true)}
+                onBlur={() => setTimeout(() => setShowQuickDropdown(false), 150)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setQuickName(val);
+                  setQuickSelectedMeta(null);
+                  setShowQuickDropdown(true);
+                  const match = findSavedPriceItem(val);
+                  if (match) {
+                    setQuickPrice(match.ukPriceGbp > 0 ? match.ukPriceGbp.toFixed(2) : "");
+                    setQuickSelectedMeta({
+                      unit: match.unit,
+                      category: match.category,
+                      quantity: match.quantity,
+                    });
+                  }
+                }}
+                placeholder="Quick add item (type to search saved UK prices)..."
+                autoComplete="off"
                 className="pl-9 pr-4 h-10 w-full"
               />
+              {showQuickDropdown && quickSuggestions.length > 0 && (
+                <div className="absolute top-full left-0 right-0 z-50 mt-1 max-h-60 overflow-y-auto rounded-lg border border-zinc-200 dark:border-zinc-800 bg-white dark:bg-zinc-900 shadow-lg divide-y divide-zinc-100 dark:divide-zinc-800">
+                  {quickSuggestions.map((item) => (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onMouseDown={(e) => {
+                        e.preventDefault();
+                        setQuickName(item.name);
+                        setQuickPrice(item.ukPriceGbp > 0 ? item.ukPriceGbp.toFixed(2) : "");
+                        setQuickSelectedMeta({
+                          unit: item.unit,
+                          category: item.category,
+                          quantity: item.quantity,
+                        });
+                        setShowQuickDropdown(false);
+                      }}
+                      className="w-full px-3.5 py-2.5 text-left text-xs hover:bg-emerald-50 dark:hover:bg-emerald-950/40 flex items-center justify-between gap-2 cursor-pointer"
+                    >
+                      <div>
+                        <div className="font-semibold text-sm text-zinc-900 dark:text-zinc-100">
+                          {item.name}
+                        </div>
+                        <div className="text-[11px] text-zinc-500">
+                          {item.quantity} {item.unit} · {item.category}
+                        </div>
+                      </div>
+                      {item.ukPriceGbp > 0 ? (
+                        <span className="font-bold text-sm text-emerald-600 dark:text-emerald-400 shrink-0">
+                          {formatMoney(item.ukPriceGbp)}
+                        </span>
+                      ) : (
+                        <span className="text-[11px] text-zinc-400 shrink-0">
+                          No saved price
+                        </span>
+                      )}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
             <div className="relative w-full sm:w-[130px]">
               <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-zinc-400 font-bold">

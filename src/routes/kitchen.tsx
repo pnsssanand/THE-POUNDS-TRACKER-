@@ -172,6 +172,7 @@ export function KitchenPage() {
             uid={uid}
             kitchenItems={kitchenItems}
             shoppingItems={shoppingItems}
+            comparisonItems={comparisonItems}
             loading={loadingKitchen}
           />
         </TabsContent>
