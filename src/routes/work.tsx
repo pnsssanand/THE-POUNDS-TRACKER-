@@ -5,7 +5,6 @@ import { getWorkSessions, addWorkSession, updateWorkSession, deleteWorkSession }
 import { getSettings } from "../services/userService";
 import type { WorkSession, UserSettings } from "../types";
 import { formatMoney, formatINR, formatDateUK, formatHours, monthKey } from "../lib/format";
-import { calculateGoalProgress } from "../lib/calc";
 import { useLiveGbpRate } from "../services/exchangeRateService";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
@@ -43,6 +42,7 @@ function WorkPage() {
   
   // Dialog state
   const [isOpen, setIsOpen] = useState(false);
+  const [isCompanyModalOpen, setIsCompanyModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [companyName, setCompanyName] = useState("");
   const [workDate, setWorkDate] = useState(new Date().toISOString().split('T')[0]);
@@ -145,20 +145,37 @@ function WorkPage() {
   const allTimeEarnings = sessions.reduce((acc, s) => acc + s.earnings, 0);
   const allTimeHours = sessions.reduce((acc, s) => acc + s.workedHours, 0);
 
-  // Upcoming hours: hours left to do toward goal + live hours remaining till month end (updates every hour)
-  const endOfMonth = new Date(nowTime.getFullYear(), nowTime.getMonth() + 1, 0, 23, 59, 59, 999);
-  const hoursLeftInMonth = Math.max(
-    0,
-    Math.floor((endOfMonth.getTime() - nowTime.getTime()) / (1000 * 60 * 60)),
-  );
-  const goalProgress = calculateGoalProgress(
-    sessions,
-    monthKey(),
-    settings?.monthlyGoalStartDate,
-    settings?.monthlyGoalUpdatedAt,
-  );
-  const hoursTarget = settings?.monthlyHoursTarget || 0;
-  const hoursLeftToDo = hoursTarget > 0 ? Math.max(0, hoursTarget - goalProgress.goalHours) : 0;
+  // Upcoming hours: scheduled shift hours left from right now till month end (updates every hour)
+  const todayStr = `${nowTime.getFullYear()}-${String(nowTime.getMonth() + 1).padStart(2, "0")}-${String(nowTime.getDate()).padStart(2, "0")}`;
+  const nowMinutes = nowTime.getHours() * 60 + nowTime.getMinutes();
+
+  const toMin = (t: string) => {
+    const [h, m] = t.split(":").map(Number);
+    return (h ?? 0) * 60 + (m ?? 0);
+  };
+
+  let upcomingShiftHours = 0;
+  let upcomingShiftsCount = 0;
+
+  for (const s of filteredSessions) {
+    if (s.workDate > todayStr) {
+      upcomingShiftHours += s.workedHours;
+      upcomingShiftsCount++;
+    } else if (s.workDate === todayStr) {
+      const startMin = toMin(s.checkIn);
+      let endMin = toMin(s.checkOut);
+      if (endMin <= startMin) endMin += 24 * 60;
+
+      if (nowMinutes <= startMin) {
+        upcomingShiftHours += s.workedHours;
+        upcomingShiftsCount++;
+      } else if (nowMinutes < endMin) {
+        const remainingRatio = (endMin - nowMinutes) / Math.max(1, endMin - startMin);
+        upcomingShiftHours += s.workedHours * remainingRatio;
+        upcomingShiftsCount++;
+      }
+    }
+  }
 
   return (
     <div className="p-4 md:p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -252,10 +269,10 @@ function WorkPage() {
           <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Upcoming Hours</CardTitle></CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-blue-600 dark:text-blue-400">
-              {hoursTarget > 0 ? `${hoursLeftToDo.toFixed(1)} hrs` : `${hoursLeftInMonth} hrs`}
+              {formatHours(upcomingShiftHours)}
             </div>
             <p className="text-xs text-zinc-500 mt-0.5">
-              {hoursLeftInMonth} hrs left till month end (updates hourly)
+              {upcomingShiftsCount} {upcomingShiftsCount === 1 ? "shift" : "shifts"} left till month end · updates hourly
             </p>
           </CardContent>
         </Card>
@@ -267,8 +284,19 @@ function WorkPage() {
           <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Month's Earnings (₹)</CardTitle></CardHeader>
           <CardContent><div className="text-2xl font-bold text-emerald-600">{formatINR(totalEarnings, gbpRate)}</div></CardContent>
         </Card>
-        <Card className="shadow-sm border-l-4 border-l-emerald-500">
-          <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Total Earnings (Until Now)</CardTitle></CardHeader>
+        <Card
+          onClick={() => setIsCompanyModalOpen(true)}
+          className="shadow-sm border-l-4 border-l-emerald-500 cursor-pointer hover:border-emerald-400 hover:shadow-md transition-all group"
+          title="Click to view total earnings by company"
+        >
+          <CardHeader className="pb-2 flex flex-row items-center justify-between space-y-0">
+            <CardTitle className="text-sm font-medium group-hover:text-emerald-600 transition-colors">
+              Total Earnings (Until Now)
+            </CardTitle>
+            <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+              By Company →
+            </span>
+          </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold text-emerald-600">{formatMoney(allTimeEarnings)}</div>
             <p className="text-xs text-zinc-500 mt-0.5">
@@ -333,6 +361,102 @@ function WorkPage() {
           )}
         </CardContent>
       </Card>
+
+      {/* Total Earnings by Company Breakdown Dialog */}
+      <Dialog open={isCompanyModalOpen} onOpenChange={setIsCompanyModalOpen}>
+        <DialogContent className="max-w-lg max-h-[85vh] flex flex-col p-0 overflow-hidden">
+          <DialogHeader className="p-5 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/60 shrink-0">
+            <DialogTitle className="text-lg font-bold flex items-center justify-between gap-2">
+              <span>Total Earnings by Company</span>
+              <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400">
+                {formatMoney(allTimeEarnings)} (≈ {formatINR(allTimeEarnings, gbpRate)})
+              </span>
+            </DialogTitle>
+          </DialogHeader>
+
+          <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
+            {(() => {
+              const map = new Map<string, { earnings: number; hours: number; shifts: number }>();
+              for (const s of sessions) {
+                const company = s.companyName?.trim() || "Unknown";
+                const cur = map.get(company) || { earnings: 0, hours: 0, shifts: 0 };
+                map.set(company, {
+                  earnings: cur.earnings + s.earnings,
+                  hours: cur.hours + s.workedHours,
+                  shifts: cur.shifts + 1,
+                });
+              }
+
+              const ranked = [...map.entries()]
+                .map(([company, stats]) => ({
+                  company,
+                  ...stats,
+                  pct: allTimeEarnings > 0 ? (stats.earnings / allTimeEarnings) * 100 : 0,
+                }))
+                .sort((a, b) => b.earnings - a.earnings);
+
+              if (ranked.length === 0) {
+                return (
+                  <div className="py-10 text-center text-sm text-zinc-500">
+                    No work shifts recorded yet.
+                  </div>
+                );
+              }
+
+              return ranked.map((item, idx) => (
+                <button
+                  key={item.company}
+                  type="button"
+                  onClick={() => {
+                    setSearchTerm(item.company);
+                    setIsCompanyModalOpen(false);
+                  }}
+                  className="w-full text-left p-3.5 rounded-xl border border-zinc-200 dark:border-zinc-800 hover:border-emerald-400 hover:bg-emerald-50/40 dark:hover:bg-emerald-950/20 transition-all space-y-1.5 cursor-pointer"
+                >
+                  <div className="flex items-center justify-between text-sm">
+                    <div className="flex items-center gap-2">
+                      <span className="w-5 h-5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-[11px] font-bold flex items-center justify-center">
+                        {idx + 1}
+                      </span>
+                      <div>
+                        <div className="font-bold text-zinc-900 dark:text-zinc-100">
+                          {item.company}
+                        </div>
+                        <div className="text-xs text-zinc-500">
+                          {item.shifts} {item.shifts === 1 ? "shift" : "shifts"} · {formatHours(item.hours)}
+                        </div>
+                      </div>
+                    </div>
+                    <div className="text-right">
+                      <div className="font-bold text-emerald-600 dark:text-emerald-400">
+                        {formatMoney(item.earnings)}
+                      </div>
+                      <div className="text-[11px] text-zinc-500">
+                        ≈ {formatINR(item.earnings, gbpRate)} · {item.pct.toFixed(1)}%
+                      </div>
+                    </div>
+                  </div>
+                  <div className="h-1.5 w-full bg-zinc-100 dark:bg-zinc-800 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-emerald-500 rounded-full"
+                      style={{ width: `${Math.max(2, item.pct)}%` }}
+                    />
+                  </div>
+                </button>
+              ));
+            })()}
+          </div>
+
+          <DialogFooter className="p-4 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 shrink-0 flex items-center justify-between sm:justify-between">
+            <span className="text-xs text-zinc-500">
+              Click any company to filter History
+            </span>
+            <Button size="sm" onClick={() => setIsCompanyModalOpen(false)}>
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
