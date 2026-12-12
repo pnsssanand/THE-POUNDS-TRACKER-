@@ -42,6 +42,38 @@ const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 export const calculateDailyIncome = (sessions: WorkSession[], date = todayISO()) =>
   sum(sessions.filter((s) => s.workDate === date).map((s) => s.earnings));
 
+/**
+ * Counts hours and earnings for the active month starting from the date/time
+ * the monthly goal was set or updated until the end of the month.
+ */
+export function calculateGoalProgress(
+  sessions: WorkSession[],
+  month = monthKey(),
+  goalStartDate?: string | null,
+  goalUpdatedAt?: string | null,
+): { goalHours: number; goalEarnings: number; effectiveStartDate: string } {
+  const isSameMonth = Boolean(goalStartDate && goalStartDate.startsWith(month));
+  const effectiveStartDate = isSameMonth && goalStartDate ? goalStartDate : `${month}-01`;
+
+  const matching = sessions.filter((s) => {
+    if (!s.workDate.startsWith(month)) return false;
+    if (!isSameMonth || !goalStartDate) return true;
+    if (s.workDate > goalStartDate) return true;
+    if (s.workDate < goalStartDate) return false;
+    // Same day as goal update: only count shifts logged after the goal was updated
+    if (goalUpdatedAt && s.createdAt) {
+      return s.createdAt >= goalUpdatedAt;
+    }
+    return true;
+  });
+
+  return {
+    goalHours: sum(matching.map((s) => s.workedHours)),
+    goalEarnings: sum(matching.map((s) => s.earnings)),
+    effectiveStartDate,
+  };
+}
+
 export const calculateMonthlyIncome = (sessions: WorkSession[], month = monthKey()) =>
   sum(sessions.filter((s) => s.workDate.startsWith(month)).map((s) => s.earnings));
 

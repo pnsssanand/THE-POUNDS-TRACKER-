@@ -26,6 +26,8 @@ export const DEFAULT_BANKS = [
 export const DEFAULT_SETTINGS: UserSettings = {
   monthlyHoursTarget: 0,
   monthlyEarningsTarget: 0,
+  monthlyGoalStartDate: null,
+  monthlyGoalUpdatedAt: null,
   preferredPaymentMode: "cash",
   preferredBank: "",
   banks: DEFAULT_BANKS,
@@ -125,6 +127,8 @@ export async function getSettings(uid: string): Promise<UserSettings> {
   return {
     monthlyHoursTarget: Number(data["monthlyHoursTarget"] ?? 0),
     monthlyEarningsTarget: Number(data["monthlyEarningsTarget"] ?? 0),
+    monthlyGoalStartDate: (data["monthlyGoalStartDate"] as string | null) ?? null,
+    monthlyGoalUpdatedAt: (data["monthlyGoalUpdatedAt"] as string | null) ?? null,
     preferredPaymentMode: data["preferredPaymentMode"] === "card" ? "card" : "cash",
     preferredBank: String(data["preferredBank"] ?? ""),
     banks: Array.isArray(data["banks"]) ? (data["banks"] as string[]) : DEFAULT_BANKS,

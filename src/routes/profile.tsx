@@ -11,6 +11,7 @@ import { Label } from "../components/ui/label";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
 import { User as UserIcon, Upload, Loader2, Save } from "lucide-react";
 import { toast } from "sonner"; // Using sonner if it exists, otherwise just console
+import { formatDateUK, todayISO } from "../lib/format";
 
 export const Route = createFileRoute("/profile")({
   component: ProfilePage,
@@ -88,19 +89,47 @@ function ProfilePage() {
     
     setIsSaving(true);
     try {
+      const nextHours = parseFloat(monthlyHoursTarget) || 0;
+      const nextEarnings = parseFloat(monthlyEarningsTarget) || 0;
+      const goalChanged =
+        !settings ||
+        nextHours !== settings.monthlyHoursTarget ||
+        nextEarnings !== settings.monthlyEarningsTarget ||
+        !settings.monthlyGoalStartDate;
+
+      const goalPatch = goalChanged
+        ? {
+            monthlyGoalStartDate: todayISO(),
+            monthlyGoalUpdatedAt: new Date().toISOString(),
+          }
+        : {};
+
       await Promise.all([
         updateUserProfile(uid, {
           displayName,
           phoneNumber
         }),
         updateSettings(uid, {
-          monthlyHoursTarget: parseFloat(monthlyHoursTarget) || 0,
-          monthlyEarningsTarget: parseFloat(monthlyEarningsTarget) || 0,
+          monthlyHoursTarget: nextHours,
+          monthlyEarningsTarget: nextEarnings,
+          ...goalPatch,
           preferredPaymentMode,
           preferredBank: preferredPaymentMode === "card" ? preferredBank : ""
         })
       ]);
       setProfile(prev => prev ? { ...prev, displayName, phoneNumber } : null);
+      setSettings(prev =>
+        prev
+          ? {
+              ...prev,
+              monthlyHoursTarget: nextHours,
+              monthlyEarningsTarget: nextEarnings,
+              ...goalPatch,
+              preferredPaymentMode,
+              preferredBank: preferredPaymentMode === "card" ? preferredBank : "",
+            }
+          : null,
+      );
       if (window.toast) toast.success("Profile saved successfully");
       else alert("Profile saved successfully");
     } catch (err) {
@@ -225,6 +254,11 @@ function ProfilePage() {
                     <Input type="number" min="0" step="0.01" value={monthlyEarningsTarget} onChange={e => setMonthlyEarningsTarget(e.target.value)} />
                   </div>
                 </div>
+                <p className="text-xs text-zinc-500">
+                  {settings.monthlyGoalStartDate
+                    ? `Currently counting hours & earnings from ${formatDateUK(settings.monthlyGoalStartDate)} until month end. Updating a target restarts the count from today.`
+                    : `Targets count hours & earnings from the date you save them until the end of the month.`}
+                </p>
               </CardContent>
             </Card>
 

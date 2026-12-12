@@ -9,8 +9,8 @@ import { Progress } from "../components/ui/progress";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "../components/ui/dialog";
 import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
-import { monthStatus, generateMotivation } from "../lib/calc";
-import { formatMoney, formatINR, formatDateUK, getStoredGbpRate, setStoredGbpRate } from "../lib/format";
+import { monthStatus, generateMotivation, calculateGoalProgress } from "../lib/calc";
+import { formatMoney, formatINR, formatDateUK, getStoredGbpRate, setStoredGbpRate, monthKey, todayISO } from "../lib/format";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { Alert, AlertDescription, AlertTitle } from "../components/ui/alert";
 import { PoundSterling, TrendingUp, TrendingDown, Clock, PiggyBank, Calendar, Wallet, Landmark, Edit2, AlertCircle, ArrowLeftRight, ChevronRight, RefreshCw } from "lucide-react";
@@ -72,7 +72,7 @@ function Index() {
 }
 
 function Dashboard({ user }: { user: any }) {
-  const { summary, settings, setSettings, loading, error } = useDashboardData();
+  const { summary, sessions, settings, setSettings, loading, error } = useDashboardData();
   const [isBankModalOpen, setIsBankModalOpen] = useState(false);
   const [bankBalanceInput, setBankBalanceInput] = useState("");
   const [isGoalsModalOpen, setIsGoalsModalOpen] = useState(false);
@@ -149,8 +149,14 @@ function Dashboard({ user }: { user: any }) {
     try {
       const h = Number(hoursGoalInput);
       const m = Number(earningsGoalInput);
-      await updateSettings(user.uid, { monthlyHoursTarget: h, monthlyEarningsTarget: m });
-      if (settings && setSettings) setSettings({ ...settings, monthlyHoursTarget: h, monthlyEarningsTarget: m });
+      const goalPatch = {
+        monthlyHoursTarget: h,
+        monthlyEarningsTarget: m,
+        monthlyGoalStartDate: todayISO(),
+        monthlyGoalUpdatedAt: new Date().toISOString(),
+      };
+      await updateSettings(user.uid, goalPatch);
+      if (settings && setSettings) setSettings({ ...settings, ...goalPatch });
       setIsGoalsModalOpen(false);
     } catch (e) {
       console.error(e);
@@ -167,12 +173,21 @@ function Dashboard({ user }: { user: any }) {
     );
   }
 
+  const now = new Date();
+  const lastDayOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
+  const goalProgress = calculateGoalProgress(
+    sessions,
+    monthKey(),
+    settings?.monthlyGoalStartDate,
+    settings?.monthlyGoalUpdatedAt,
+  );
+
   const hourMotivation = generateMotivation({
-    currentHours: summary.monthlyHours,
+    currentHours: goalProgress.goalHours,
     targetHours: settings?.monthlyHoursTarget || 0,
-    currentEarnings: summary.monthlyEarnings,
+    currentEarnings: goalProgress.goalEarnings,
     targetEarnings: settings?.monthlyEarningsTarget || 0,
-    daysRemaining: 30 - new Date().getDate(), // rough estimate
+    daysRemaining: Math.max(0, lastDayOfMonth - now.getDate()),
   });
 
   const chartData = [
@@ -441,7 +456,9 @@ function Dashboard({ user }: { user: any }) {
           <CardHeader className="flex flex-row items-center justify-between">
             <div>
               <CardTitle>Monthly Goals</CardTitle>
-              <CardDescription>Track your progress</CardDescription>
+              <CardDescription>
+                Counting from {formatDateUK(goalProgress.effectiveStartDate)} – month end
+              </CardDescription>
             </div>
             <Dialog open={isGoalsModalOpen} onOpenChange={(o) => {
               setIsGoalsModalOpen(o);
@@ -482,7 +499,7 @@ function Dashboard({ user }: { user: any }) {
                   <span className="text-sm font-medium">Working Hours</span>
                 </div>
                 <span className="text-sm text-zinc-500">
-                  {summary.monthlyHours.toFixed(1)} / {settings?.monthlyHoursTarget || 0} hrs
+                  {goalProgress.goalHours.toFixed(1)} / {settings?.monthlyHoursTarget || 0} hrs
                 </span>
               </div>
               <Progress value={hourMotivation.percent} className="h-2" />
@@ -496,11 +513,11 @@ function Dashboard({ user }: { user: any }) {
                   <span className="text-sm font-medium">Earnings Target</span>
                 </div>
                 <span className="text-sm text-zinc-500">
-                  {formatMoney(summary.monthlyEarnings)} / {formatMoney(settings?.monthlyEarningsTarget || 0)}
+                  {formatMoney(goalProgress.goalEarnings)} / {formatMoney(settings?.monthlyEarningsTarget || 0)}
                 </span>
               </div>
               <Progress 
-                value={settings?.monthlyEarningsTarget ? (summary.monthlyEarnings / settings.monthlyEarningsTarget) * 100 : 0} 
+                value={settings?.monthlyEarningsTarget ? (goalProgress.goalEarnings / settings.monthlyEarningsTarget) * 100 : 0} 
                 className="h-2" 
               />
             </div>

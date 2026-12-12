@@ -132,6 +132,8 @@ function WorkPage() {
 
   const totalEarnings = filteredSessions.reduce((acc, s) => acc + s.earnings, 0);
   const totalHours = filteredSessions.reduce((acc, s) => acc + s.workedHours, 0);
+  const allTimeEarnings = sessions.reduce((acc, s) => acc + s.earnings, 0);
+  const allTimeHours = sessions.reduce((acc, s) => acc + s.workedHours, 0);
 
   return (
     <div className="p-4 md:p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -212,7 +214,7 @@ function WorkPage() {
         </div>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
         <Card className="shadow-sm">
           <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Month's Shifts</CardTitle></CardHeader>
           <CardContent><div className="text-2xl font-bold">{filteredSessions.length}</div></CardContent>
@@ -228,6 +230,15 @@ function WorkPage() {
         <Card className="shadow-sm">
           <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Month's Earnings (₹)</CardTitle></CardHeader>
           <CardContent><div className="text-2xl font-bold text-emerald-600">{formatINR(totalEarnings, gbpRate)}</div></CardContent>
+        </Card>
+        <Card className="shadow-sm border-l-4 border-l-emerald-500">
+          <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Total Earnings (Until Now)</CardTitle></CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-emerald-600">{formatMoney(allTimeEarnings)}</div>
+            <p className="text-xs text-zinc-500 mt-0.5">
+              ≈ {formatINR(allTimeEarnings, gbpRate)} · {sessions.length} shifts ({formatHours(allTimeHours)})
+            </p>
+          </CardContent>
         </Card>
       </div>
 

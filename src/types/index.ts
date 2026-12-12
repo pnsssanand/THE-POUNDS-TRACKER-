@@ -20,6 +20,8 @@ export type PaymentMode = "cash" | "card";
 export interface UserSettings {
   monthlyHoursTarget: number;
   monthlyEarningsTarget: number;
+  monthlyGoalStartDate?: string | null | undefined; // YYYY-MM-DD when goal was set/updated
+  monthlyGoalUpdatedAt?: string | null | undefined; // ISO timestamp when goal was set/updated
   preferredPaymentMode: PaymentMode;
   preferredBank: string;
   banks: string[];
