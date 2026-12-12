@@ -167,14 +167,6 @@ function Dashboard({ user }: { user: any }) {
     }
   };
 
-  if (loading) {
-    return (
-      <div className="flex min-h-screen items-center justify-center">
-        <div className="animate-pulse text-zinc-500">Loading your dashboard...</div>
-      </div>
-    );
-  }
-
   const now = new Date();
   const lastDayOfMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
   const goalProgress = calculateGoalProgress(
@@ -207,6 +199,14 @@ function Dashboard({ user }: { user: any }) {
       }
     }
   }, [loading, isAnyGoalCompleted, completionKey]);
+
+  if (loading) {
+    return (
+      <div className="flex min-h-screen items-center justify-center">
+        <div className="animate-pulse text-zinc-500">Loading your dashboard...</div>
+      </div>
+    );
+  }
 
   const handleDismissGoalPopup = () => {
     if (typeof window !== "undefined") {
