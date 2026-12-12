@@ -64,6 +64,9 @@ function ExpensesPage() {
   // Shopping breakdown dialog state
   const [viewingShoppingExpense, setViewingShoppingExpense] = useState<Expense | null>(null);
   const [isShoppingBreakdownOpen, setIsShoppingBreakdownOpen] = useState(false);
+
+  // Top spending categories dialog state
+  const [isTopCategoriesOpen, setIsTopCategoriesOpen] = useState(false);
   
   // Form state
   const [purpose, setPurpose] = useState("");
@@ -504,12 +507,24 @@ function ExpensesPage() {
           </CardContent>
         </Card>
 
-        <Card className="shadow-sm">
+        <Card
+          onClick={() => setIsTopCategoriesOpen(true)}
+          className="shadow-sm cursor-pointer hover:border-emerald-400/80 hover:shadow-md transition-all group"
+          title="Click to view and filter top spending categories"
+        >
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Total Expenses</CardTitle>
+            <CardTitle className="text-sm font-medium group-hover:text-emerald-600 transition-colors">
+              Total Expenses
+            </CardTitle>
+            <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+              Top Categories →
+            </span>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{formatMoney(absoluteTotal)}</div>
+            <div className="text-xs font-semibold text-zinc-500 mt-0.5">
+              ≈ {formatINR(absoluteTotal, gbpRate)}
+            </div>
           </CardContent>
         </Card>
 
@@ -791,6 +806,96 @@ function ExpensesPage() {
         gbpRate={gbpRate}
         onSaveExpenseItems={handleSaveExpenseItems}
       />
+
+      {/* Top Spending Categories Dialog */}
+      <Dialog open={isTopCategoriesOpen} onOpenChange={setIsTopCategoriesOpen}>
+        <DialogContent className="max-w-lg max-h-[85vh] flex flex-col p-0 overflow-hidden">
+          <DialogHeader className="p-5 border-b border-zinc-200 dark:border-zinc-800 bg-zinc-50/70 dark:bg-zinc-900/60 shrink-0">
+            <DialogTitle className="text-lg font-bold flex items-center justify-between gap-2">
+              <span>Top Spending Categories</span>
+              <span className="text-sm font-bold text-emerald-600 dark:text-emerald-400">
+                {formatMoney(absoluteTotal)} (≈ {formatINR(absoluteTotal, gbpRate)})
+              </span>
+            </DialogTitle>
+          </DialogHeader>
+
+          <div className="flex-1 overflow-y-auto p-4 space-y-2.5">
+            {(() => {
+              const map = new Map<string, { amount: number; count: number }>();
+              for (const exp of expenses) {
+                const cat = exp.category || "Other";
+                const cur = map.get(cat) || { amount: 0, count: 0 };
+                map.set(cat, { amount: cur.amount + exp.amount, count: cur.count + 1 });
+              }
+              const ranked = [...map.entries()]
+                .map(([cat, stats]) => ({
+                  category: cat,
+                  amount: stats.amount,
+                  count: stats.count,
+                  pct: absoluteTotal > 0 ? (stats.amount / absoluteTotal) * 100 : 0,
+                }))
+                .sort((a, b) => b.amount - a.amount);
+
+              if (ranked.length === 0) {
+                return (
+                  <div className="py-10 text-center text-sm text-zinc-500">
+                    No expenses recorded yet.
+                  </div>
+                );
+              }
+
+              return ranked.map((item, idx) => (
+                <button
+                  key={item.category}
+                  type="button"
+                  onClick={() => {
+                    setCategoryFilter(item.category);
+                    setIsTopCategoriesOpen(false);
+                  }}
+                  className="w-full text-left p-3 rounded-xl border border-zinc-200 dark:border-zinc-800 hover:border-emerald-400 hover:bg-emerald-50/40 dark:hover:bg-emerald-950/20 transition-all space-y-1.5 cursor-pointer"
+                >
+                  <div className="flex items-center justify-between text-sm">
+                    <div className="flex items-center gap-2">
+                      <span className="w-5 h-5 rounded-full bg-zinc-100 dark:bg-zinc-800 text-[11px] font-bold flex items-center justify-center">
+                        {idx + 1}
+                      </span>
+                      <span className="font-semibold text-zinc-900 dark:text-zinc-100">
+                        {item.category}
+                      </span>
+                      <span className="text-xs text-zinc-400">
+                        ({item.count} {item.count === 1 ? "expense" : "expenses"})
+                      </span>
+                    </div>
+                    <div className="text-right">
+                      <div className="font-bold text-zinc-900 dark:text-zinc-100">
+                        {formatMoney(item.amount)}
+                      </div>
+                      <div className="text-[11px] text-zinc-500">
+                        ≈ {formatINR(item.amount, gbpRate)} · {item.pct.toFixed(1)}%
+                      </div>
+                    </div>
+                  </div>
+                  <div className="h-1.5 w-full bg-zinc-100 dark:bg-zinc-800 rounded-full overflow-hidden">
+                    <div
+                      className="h-full bg-emerald-500 rounded-full"
+                      style={{ width: `${Math.max(2, item.pct)}%` }}
+                    />
+                  </div>
+                </button>
+              ));
+            })()}
+          </div>
+
+          <DialogFooter className="p-4 border-t border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/50 shrink-0 flex items-center justify-between sm:justify-between">
+            <span className="text-xs text-zinc-500">
+              Click any category to filter Expense History
+            </span>
+            <Button size="sm" onClick={() => setIsTopCategoriesOpen(false)}>
+              Close
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

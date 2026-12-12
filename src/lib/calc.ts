@@ -42,6 +42,22 @@ const sum = (values: number[]) => values.reduce((a, b) => a + b, 0);
 export const calculateDailyIncome = (sessions: WorkSession[], date = todayISO()) =>
   sum(sessions.filter((s) => s.workDate === date).map((s) => s.earnings));
 
+function toTimestampMs(value: unknown): number | null {
+  if (!value) return null;
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+  if (typeof value === "string") {
+    const ms = Date.parse(value);
+    return Number.isNaN(ms) ? null : ms;
+  }
+  if (typeof value === "object") {
+    const obj = value as { toMillis?: () => number; toDate?: () => Date; seconds?: number };
+    if (typeof obj.toMillis === "function") return obj.toMillis();
+    if (typeof obj.toDate === "function") return obj.toDate().getTime();
+    if (typeof obj.seconds === "number") return obj.seconds * 1000;
+  }
+  return null;
+}
+
 /**
  * Counts hours and earnings for the active month starting from the date/time
  * the monthly goal was set or updated until the end of the month.
@@ -54,15 +70,19 @@ export function calculateGoalProgress(
 ): { goalHours: number; goalEarnings: number; effectiveStartDate: string } {
   const isSameMonth = Boolean(goalStartDate && goalStartDate.startsWith(month));
   const effectiveStartDate = isSameMonth && goalStartDate ? goalStartDate : `${month}-01`;
+  const goalUpdatedMs = isSameMonth ? toTimestampMs(goalUpdatedAt) : null;
 
   const matching = sessions.filter((s) => {
     if (!s.workDate.startsWith(month)) return false;
     if (!isSameMonth || !goalStartDate) return true;
-    if (s.workDate > goalStartDate) return true;
     if (s.workDate < goalStartDate) return false;
-    // Same day as goal update: only count shifts logged after the goal was updated
-    if (goalUpdatedAt && s.createdAt) {
-      return s.createdAt >= goalUpdatedAt;
+
+    if (goalUpdatedMs !== null) {
+      const sessionCreatedMs = toTimestampMs(s.createdAt);
+      // Exclude sessions created before the goal was set/updated (or legacy sessions without createdAt)
+      if (sessionCreatedMs === null || sessionCreatedMs < goalUpdatedMs) {
+        return false;
+      }
     }
     return true;
   });

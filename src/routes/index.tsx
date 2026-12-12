@@ -13,7 +13,7 @@ import { monthStatus, generateMotivation, calculateGoalProgress } from "../lib/c
 import { formatMoney, formatINR, formatDateUK, getStoredGbpRate, setStoredGbpRate, monthKey, todayISO } from "../lib/format";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer } from "recharts";
 import { Alert, AlertDescription, AlertTitle } from "../components/ui/alert";
-import { PoundSterling, TrendingUp, TrendingDown, Clock, PiggyBank, Calendar, Wallet, Landmark, Edit2, AlertCircle, ArrowLeftRight, ChevronRight, RefreshCw } from "lucide-react";
+import { PoundSterling, TrendingUp, TrendingDown, Clock, PiggyBank, Calendar, Wallet, Landmark, Edit2, AlertCircle, ArrowLeftRight, ChevronRight, RefreshCw, Trophy, RotateCcw } from "lucide-react";
 import { syncLiveGbpToInrRate, useLiveGbpRate } from "../services/exchangeRateService";
 import { toast } from "sonner";
 
@@ -79,6 +79,8 @@ function Dashboard({ user }: { user: any }) {
   const [hoursGoalInput, setHoursGoalInput] = useState("");
   const [earningsGoalInput, setEarningsGoalInput] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [isGoalCompletedPopupOpen, setIsGoalCompletedPopupOpen] = useState(false);
+  const [isResettingGoals, setIsResettingGoals] = useState(false);
 
   // Present GBP Exchange Rate State (automatically synced live)
   const [isRateModalOpen, setIsRateModalOpen] = useState(false);
@@ -189,6 +191,57 @@ function Dashboard({ user }: { user: any }) {
     targetEarnings: settings?.monthlyEarningsTarget || 0,
     daysRemaining: Math.max(0, lastDayOfMonth - now.getDate()),
   });
+
+  const targetHours = settings?.monthlyHoursTarget || 0;
+  const targetEarnings = settings?.monthlyEarningsTarget || 0;
+  const isHoursGoalCompleted = targetHours > 0 && goalProgress.goalHours >= targetHours;
+  const isEarningsGoalCompleted = targetEarnings > 0 && goalProgress.goalEarnings >= targetEarnings;
+  const isAnyGoalCompleted = isHoursGoalCompleted || isEarningsGoalCompleted;
+  const completionKey = `${settings?.monthlyGoalUpdatedAt || "none"}_${targetHours}_${targetEarnings}`;
+
+  useEffect(() => {
+    if (!loading && isAnyGoalCompleted && typeof window !== "undefined") {
+      const dismissedKey = localStorage.getItem("pt_dismissed_goal_completion_key");
+      if (dismissedKey !== completionKey) {
+        setIsGoalCompletedPopupOpen(true);
+      }
+    }
+  }, [loading, isAnyGoalCompleted, completionKey]);
+
+  const handleDismissGoalPopup = () => {
+    if (typeof window !== "undefined") {
+      localStorage.setItem("pt_dismissed_goal_completion_key", completionKey);
+    }
+    setIsGoalCompletedPopupOpen(false);
+  };
+
+  const handleResetGoalsNow = async () => {
+    if (!user?.uid) return;
+    setIsResettingGoals(true);
+    try {
+      const goalPatch = {
+        monthlyGoalStartDate: todayISO(),
+        monthlyGoalUpdatedAt: new Date().toISOString(),
+      };
+      await updateSettings(user.uid, goalPatch);
+      if (settings && setSettings) {
+        setSettings({ ...settings, ...goalPatch });
+      }
+      if (typeof window !== "undefined") {
+        localStorage.removeItem("pt_dismissed_goal_completion_key");
+      }
+      setIsGoalCompletedPopupOpen(false);
+      setHoursGoalInput((settings?.monthlyHoursTarget || 0).toString());
+      setEarningsGoalInput((settings?.monthlyEarningsTarget || 0).toString());
+      setIsGoalsModalOpen(true);
+      toast.success("Monthly goals progress reset to 0! Set your new targets.");
+    } catch (err) {
+      console.error("Failed to reset monthly goals:", err);
+      toast.error("Failed to reset monthly goals");
+    } finally {
+      setIsResettingGoals(false);
+    }
+  };
 
   const chartData = [
     { name: "Income", amount: summary.monthlyEarnings },
@@ -538,6 +591,65 @@ function Dashboard({ user }: { user: any }) {
           </CardContent>
         </Card>
       </div>
+
+      {/* High Z-Index Monthly Goals Completed Popup */}
+      {isGoalCompletedPopupOpen && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-200">
+          <Card className="w-full max-w-md shadow-2xl border-2 border-emerald-500 bg-white dark:bg-zinc-950 animate-in zoom-in-95 duration-200">
+            <CardHeader className="text-center space-y-3 pb-2">
+              <div className="mx-auto w-14 h-14 rounded-2xl bg-emerald-100 dark:bg-emerald-950 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shadow-sm">
+                <Trophy className="w-8 h-8" />
+              </div>
+              <CardTitle className="text-xl font-extrabold text-zinc-900 dark:text-zinc-100">
+                You Have Completed Monthly Goals!
+              </CardTitle>
+              <CardDescription className="text-sm">
+                Awesome work! You reached your target from {formatDateUK(goalProgress.effectiveStartDate)} until now.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4 pt-2">
+              <div className="rounded-xl bg-emerald-50/70 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-900 p-3.5 space-y-1.5 text-sm">
+                {targetHours > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-zinc-600 dark:text-zinc-400">Working Hours:</span>
+                    <span className="font-bold text-emerald-700 dark:text-emerald-300">
+                      {goalProgress.goalHours.toFixed(1)} / {targetHours} hrs
+                    </span>
+                  </div>
+                )}
+                {targetEarnings > 0 && (
+                  <div className="flex justify-between">
+                    <span className="text-zinc-600 dark:text-zinc-400">Earnings Target:</span>
+                    <span className="font-bold text-emerald-700 dark:text-emerald-300">
+                      {formatMoney(goalProgress.goalEarnings)} / {formatMoney(targetEarnings)}
+                    </span>
+                  </div>
+                )}
+              </div>
+
+              <div className="flex flex-col sm:flex-row gap-2 pt-1">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleDismissGoalPopup}
+                  className="flex-1"
+                >
+                  Dismiss
+                </Button>
+                <Button
+                  type="button"
+                  onClick={handleResetGoalsNow}
+                  disabled={isResettingGoals}
+                  className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+                >
+                  <RotateCcw className="w-4 h-4 mr-1.5" />
+                  {isResettingGoals ? "Resetting..." : "Reset Now"}
+                </Button>
+              </div>
+            </CardContent>
+          </Card>
+        </div>
+      )}
     </div>
   );
 }

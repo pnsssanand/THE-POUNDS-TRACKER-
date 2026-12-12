@@ -5,6 +5,7 @@ import { getWorkSessions, addWorkSession, updateWorkSession, deleteWorkSession }
 import { getSettings } from "../services/userService";
 import type { WorkSession, UserSettings } from "../types";
 import { formatMoney, formatINR, formatDateUK, formatHours, monthKey } from "../lib/format";
+import { calculateGoalProgress } from "../lib/calc";
 import { useLiveGbpRate } from "../services/exchangeRateService";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
@@ -28,6 +29,15 @@ function WorkPage() {
   const [loading, setLoading] = useState(true);
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedMonth, setSelectedMonth] = useState(monthKey());
+  const [nowTime, setNowTime] = useState<Date>(() => new Date());
+
+  useEffect(() => {
+    // Update every minute so upcoming hours till month end refreshes every hour automatically
+    const timer = setInterval(() => {
+      setNowTime(new Date());
+    }, 60 * 1000);
+    return () => clearInterval(timer);
+  }, []);
 
   const gbpRate = useLiveGbpRate(settings?.gbpToInrRate);
   
@@ -135,6 +145,21 @@ function WorkPage() {
   const allTimeEarnings = sessions.reduce((acc, s) => acc + s.earnings, 0);
   const allTimeHours = sessions.reduce((acc, s) => acc + s.workedHours, 0);
 
+  // Upcoming hours: hours left to do toward goal + live hours remaining till month end (updates every hour)
+  const endOfMonth = new Date(nowTime.getFullYear(), nowTime.getMonth() + 1, 0, 23, 59, 59, 999);
+  const hoursLeftInMonth = Math.max(
+    0,
+    Math.floor((endOfMonth.getTime() - nowTime.getTime()) / (1000 * 60 * 60)),
+  );
+  const goalProgress = calculateGoalProgress(
+    sessions,
+    monthKey(),
+    settings?.monthlyGoalStartDate,
+    settings?.monthlyGoalUpdatedAt,
+  );
+  const hoursTarget = settings?.monthlyHoursTarget || 0;
+  const hoursLeftToDo = hoursTarget > 0 ? Math.max(0, hoursTarget - goalProgress.goalHours) : 0;
+
   return (
     <div className="p-4 md:p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -214,7 +239,7 @@ function WorkPage() {
         </div>
       </div>
 
-      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-5">
+      <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6">
         <Card className="shadow-sm">
           <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Month's Shifts</CardTitle></CardHeader>
           <CardContent><div className="text-2xl font-bold">{filteredSessions.length}</div></CardContent>
@@ -222,6 +247,17 @@ function WorkPage() {
         <Card className="shadow-sm">
           <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Month's Hours</CardTitle></CardHeader>
           <CardContent><div className="text-2xl font-bold">{formatHours(totalHours)}</div></CardContent>
+        </Card>
+        <Card className="shadow-sm border-l-4 border-l-blue-500">
+          <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Upcoming Hours</CardTitle></CardHeader>
+          <CardContent>
+            <div className="text-2xl font-bold text-blue-600 dark:text-blue-400">
+              {hoursTarget > 0 ? `${hoursLeftToDo.toFixed(1)} hrs` : `${hoursLeftInMonth} hrs`}
+            </div>
+            <p className="text-xs text-zinc-500 mt-0.5">
+              {hoursLeftInMonth} hrs left till month end (updates hourly)
+            </p>
+          </CardContent>
         </Card>
         <Card className="shadow-sm">
           <CardHeader className="pb-2"><CardTitle className="text-sm font-medium">Month's Earnings (£)</CardTitle></CardHeader>
