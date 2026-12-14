@@ -43,7 +43,7 @@ export function minutesToTime(totalMinutes: number): string {
 /** Format 24h "HH:mm" to 12h UK readable string e.g. "10:00 AM", "3:00 PM" */
 export function formatTime12h(timeStr: string): string {
   if (!timeStr) return "";
-  const [hStr, mStr] = timeStr.split(":");
+  const [hStr = "0", mStr] = timeStr.split(":");
   let h = parseInt(hStr, 10);
   const m = mStr || "00";
   if (isNaN(h)) return timeStr;
@@ -88,7 +88,7 @@ export function calculateTotalWeeklyAvailableHours(availability: WeeklyAvailabil
 
 /** Get DayOfWeek from YYYY-MM-DD date string */
 export function getDayOfWeekFromDate(dateStr: string): DayOfWeek {
-  const [y, m, d] = dateStr.split("-").map(Number);
+  const [y = 1970, m = 1, d = 1] = dateStr.split("-").map(Number);
   const date = new Date(y, m - 1, d);
   const dayIndex = date.getDay(); // 0 is Sunday, 1 is Monday ...
   const map: Record<number, DayOfWeek> = {
@@ -157,15 +157,18 @@ export function mergeIntervals(
 ): Array<{ start: number; end: number }> {
   if (intervals.length === 0) return [];
   const sorted = [...intervals].sort((a, b) => a.start - b.start);
-  const merged: Array<{ start: number; end: number }> = [{ ...sorted[0] }];
+  const first = sorted[0];
+  if (!first) return [];
+  const merged: Array<{ start: number; end: number }> = [{ start: first.start, end: first.end }];
 
   for (let i = 1; i < sorted.length; i++) {
     const cur = sorted[i];
     const last = merged[merged.length - 1];
+    if (!cur || !last) continue;
     if (cur.start <= last.end) {
       last.end = Math.max(last.end, cur.end);
     } else {
-      merged.push({ ...cur });
+      merged.push({ start: cur.start, end: cur.end });
     }
   }
   return merged;
@@ -258,7 +261,7 @@ export function getUKWeekDays(referenceDateStr?: string): {
   }
 
   // Parse YYYY-MM-DD
-  const [y, m, d] = dateISO.split("-").map(Number);
+  const [y = 1970, m = 1, d = 1] = dateISO.split("-").map(Number);
   // Create UTC noon date to completely prevent timezone shift issues
   const utcDate = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
 
@@ -289,7 +292,7 @@ export function getUKWeekDays(referenceDateStr?: string): {
       month: "short",
     });
 
-    const dayName = DAYS_OF_WEEK[i];
+    const dayName = DAYS_OF_WEEK[i] ?? "Monday";
 
     days.push({
       dayName,
@@ -300,15 +303,15 @@ export function getUKWeekDays(referenceDateStr?: string): {
   }
 
   return {
-    startOfWeekISO: days[0].dateStr,
-    endOfWeekISO: days[6].dateStr,
+    startOfWeekISO: days[0]?.dateStr ?? dateISO,
+    endOfWeekISO: days[6]?.dateStr ?? dateISO,
     days,
   };
 }
 
 /** Helper to shift a date by N weeks in UTC */
 export function shiftWeekDate(referenceDateStr: string, weeksDiff: number): string {
-  const [y, m, d] = referenceDateStr.split("-").map(Number);
+  const [y = 1970, m = 1, d = 1] = referenceDateStr.split("-").map(Number);
   const date = new Date(Date.UTC(y, m - 1, d, 12, 0, 0));
   date.setUTCDate(date.getUTCDate() + weeksDiff * 7);
   const ry = date.getUTCFullYear();
@@ -426,7 +429,7 @@ export function calculateAdvancedWeeklyMetrics(
     }
     let dayScheduled = dayScheduledUntimed;
     for (const key of scheduledSlotKeys) {
-      const [s, e] = key.split("-");
+      const [s = "00:00", e = "00:00"] = key.split("-");
       dayScheduled += calculateSlotHours(s, e);
     }
     dayScheduled = Math.min(dayAvail, dayScheduled);

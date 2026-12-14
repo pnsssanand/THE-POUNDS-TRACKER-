@@ -71,8 +71,10 @@ export function AvailabilityModal({
       const daySlots = [...(prev[day] || [])];
       const slotIndex = daySlots.findIndex((s) => s.id === slotId);
       if (slotIndex === -1) return prev;
+      const existing = daySlots[slotIndex];
+      if (!existing) return prev;
       daySlots[slotIndex] = {
-        ...daySlots[slotIndex],
+        ...existing,
         [field]: value,
       };
       return {
@@ -91,11 +93,13 @@ export function AvailabilityModal({
       let defaultEnd = "12:00";
       if (daySlots.length > 0) {
         const lastSlot = daySlots[daySlots.length - 1];
-        const lastEndMin = timeToMinutes(lastSlot.end);
-        if (lastEndMin + 60 <= 23 * 60) {
-          const nextStartH = Math.min(22, Math.floor((lastEndMin + 60) / 60));
-          defaultStart = `${nextStartH.toString().padStart(2, "0")}:00`;
-          defaultEnd = `${Math.min(23, nextStartH + 2).toString().padStart(2, "0")}:00`;
+        if (lastSlot) {
+          const lastEndMin = timeToMinutes(lastSlot.end);
+          if (lastEndMin + 60 <= 23 * 60) {
+            const nextStartH = Math.min(22, Math.floor((lastEndMin + 60) / 60));
+            defaultStart = `${nextStartH.toString().padStart(2, "0")}:00`;
+            defaultEnd = `${Math.min(23, nextStartH + 2).toString().padStart(2, "0")}:00`;
+          }
         }
       }
 
@@ -147,6 +151,7 @@ export function AvailabilityModal({
         for (let j = i + 1; j < slots.length; j++) {
           const a = slots[i];
           const b = slots[j];
+          if (!a || !b) continue;
           const aStart = timeToMinutes(a.start);
           const aEnd = timeToMinutes(a.end);
           const bStart = timeToMinutes(b.start);

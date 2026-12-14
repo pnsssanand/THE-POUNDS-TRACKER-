@@ -39,6 +39,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       console.error("Auth error:", e);
       setFirebaseError(true);
       setLoading(false);
+      return;
     }
   }, []);
 

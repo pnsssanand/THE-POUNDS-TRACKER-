@@ -192,7 +192,7 @@ export function WeeklyPlannerModal({
                     <ChevronLeft className="w-4 h-4" />
                   </Button>
                   <span className="text-xs font-semibold px-2 min-w-[130px] text-center">
-                    {weekInfo.days[0].formattedDate} – {weekInfo.days[6].formattedDate}
+                    {weekInfo.days[0]?.formattedDate} – {weekInfo.days[6]?.formattedDate}
                   </span>
                   <Button
                     variant="ghost"
@@ -403,7 +403,7 @@ export function WeeklyPlannerModal({
                                   <span
                                     className={cn(
                                       "px-1 py-0.2 rounded text-[9px] font-bold uppercase",
-                                      pConfig.color
+                                      pConfig?.color
                                     )}
                                   >
                                     {task.priority}

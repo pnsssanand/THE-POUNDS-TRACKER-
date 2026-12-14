@@ -103,7 +103,7 @@ export function ScheduleTaskModal({
         );
         if (matched) {
           setSelectedSlotId(matched.id);
-        } else if (slots.length > 0) {
+        } else if (slots[0]) {
           setSelectedSlotId(slots[0].id);
         } else {
           setSelectedSlotId("");
@@ -121,12 +121,12 @@ export function ScheduleTaskModal({
           );
           if (matched) {
             setSelectedSlotId(matched.id);
-          } else if (slots.length > 0) {
+          } else if (slots[0]) {
             setSelectedSlotId(slots[0].id);
           } else {
             setSelectedSlotId("");
           }
-        } else if (slots.length > 0) {
+        } else if (slots[0]) {
           setSelectedSlotId(slots[0].id);
         } else {
           setSelectedSlotId("");
@@ -145,7 +145,7 @@ export function ScheduleTaskModal({
     setDate(newDate);
     const newDay = getDayOfWeekFromDate(newDate);
     const slots = availability[newDay] || [];
-    if (slots.length > 0) {
+    if (slots[0]) {
       setSelectedSlotId(slots[0].id);
     } else {
       setSelectedSlotId("");

@@ -72,7 +72,7 @@ export function AvailabilitySummary({
                 Weekly Availability & Task Scheduling Summary
               </span>
               <span className="text-[11px] font-semibold px-2 py-0.5 rounded-full bg-emerald-100 dark:bg-emerald-950 text-emerald-800 dark:text-emerald-300">
-                {weekInfo.days[0].formattedDate} – {weekInfo.days[6].formattedDate}
+                {weekInfo.days[0]?.formattedDate} – {weekInfo.days[6]?.formattedDate}
               </span>
 
               {/* Greenwich Mean Time (GMT) live 12-hour clock */}

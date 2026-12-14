@@ -417,7 +417,7 @@ export function ShoppingPage() {
 
     setIsCheckingOut(true);
     try {
-      const today = new Date().toISOString().split("T")[0];
+      const today = new Date().toISOString().slice(0, 10);
       const itemsToCheckout = inBasketCost > 0 ? boughtItems : items;
 
       const itemsData = itemsToCheckout.map((i) => {

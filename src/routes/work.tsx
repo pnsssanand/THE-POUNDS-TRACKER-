@@ -45,7 +45,7 @@ function WorkPage() {
   const [isCompanyModalOpen, setIsCompanyModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [companyName, setCompanyName] = useState("");
-  const [workDate, setWorkDate] = useState(new Date().toISOString().split('T')[0]);
+  const [workDate, setWorkDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
   const [checkIn, setCheckIn] = useState("09:00");
   const [checkOut, setCheckOut] = useState("17:00");
   const [breakMinutes, setBreakMinutes] = useState("0");
@@ -76,7 +76,7 @@ function WorkPage() {
 
   const resetForm = () => {
     setEditingId(null);
-    setCompanyName(""); setWorkDate(new Date().toISOString().split('T')[0]); 
+    setCompanyName(""); setWorkDate(new Date().toISOString().slice(0, 10)); 
     setCheckIn("09:00"); setCheckOut("17:00"); setBreakMinutes("0"); 
     setHourlyRate(""); setNotes("");
   };

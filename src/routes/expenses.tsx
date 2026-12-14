@@ -9,7 +9,7 @@ import {
   EXPENSE_CATEGORIES
 } from "../services/expenseService";
 import { getSettings, updateSettings, DEFAULT_SETTINGS } from "../services/userService";
-import type { Expense, UserSettings, ShoppingExpenseItem } from "../types";
+import type { Expense, ExpenseCategory, UserSettings, ShoppingExpenseItem } from "../types";
 import { calculateDailyExpenses, calculateMonthlyExpenses, calculateTotalExpenses } from "../lib/calc";
 import { formatMoney, formatINR, formatDateUK, formatSignedMoney, monthKey, previousMonthKey, getStoredGbpRate, setStoredGbpRate } from "../lib/format";
 import { Card, CardContent, CardHeader, CardTitle } from "../components/ui/card";
@@ -72,8 +72,8 @@ function ExpensesPage() {
   const [purpose, setPurpose] = useState("");
   const [amount, setAmount] = useState("");
   const [currency, setCurrency] = useState<"GBP" | "INR">("GBP");
-  const [date, setDate] = useState(new Date().toISOString().split('T')[0]);
-  const [category, setCategory] = useState<typeof EXPENSE_CATEGORIES[number]>("Indian Store");
+  const [date, setDate] = useState<string>(() => new Date().toISOString().slice(0, 10));
+  const [category, setCategory] = useState<ExpenseCategory>("Indian Store");
   const [paymentMode, setPaymentMode] = useState<"cash" | "card">("cash");
   const [bankName, setBankName] = useState("");
   const [notes, setNotes] = useState("");
@@ -258,7 +258,7 @@ function ExpensesPage() {
     setPurpose("");
     setAmount("");
     setCurrency("GBP");
-    setDate(new Date().toISOString().split('T')[0]);
+    setDate(new Date().toISOString().slice(0, 10));
     setCategory("Indian Store");
     setPaymentMode(settings?.preferredPaymentMode || "cash");
     setBankName(settings?.preferredBank || "");

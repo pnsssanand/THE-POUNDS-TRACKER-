@@ -82,10 +82,10 @@ export function parseShoppingItemsFromExpense(expense: Expense): ShoppingExpense
       /^([^(]+?)\s*\(\s*(?:x\s*)?(\d+(?:\.\d+)?)\s*([a-zA-Z]+)?\s*@\s*[£$€]?([0-9.]+)\s*(?:=\s*[£$€]?([0-9.]+))?\s*\)$/i
     );
     if (matchFull) {
-      const name = matchFull[1].trim();
-      const qty = parseFloat(matchFull[2]) || 1;
+      const name = (matchFull[1] || "").trim();
+      const qty = parseFloat(matchFull[2] || "1") || 1;
       const unit = matchFull[3] || "pcs";
-      const unitPrice = parseFloat(matchFull[4]) || 0;
+      const unitPrice = parseFloat(matchFull[4] || "0") || 0;
       const total = matchFull[5]
         ? parseFloat(matchFull[5])
         : Math.round(qty * unitPrice * 100) / 100;
@@ -105,8 +105,8 @@ export function parseShoppingItemsFromExpense(expense: Expense): ShoppingExpense
       /^([^(]+?)\s*\(\s*(?:x\s*(\d+(?:\.\d+)?)|(\d+(?:\.\d+)?)\s*([a-zA-Z]+)?)\s*\)$/i
     );
     if (matchQty) {
-      const name = matchQty[1].trim();
-      const qty = parseFloat(matchQty[2] || matchQty[3]) || 1;
+      const name = (matchQty[1] || "").trim();
+      const qty = parseFloat(matchQty[2] || matchQty[3] || "1") || 1;
       const unit = matchQty[4] || "pcs";
       parsed.push({
         id: `parsed-${idx}`,
@@ -122,8 +122,8 @@ export function parseShoppingItemsFromExpense(expense: Expense): ShoppingExpense
     // Pattern 3: Name: £2.50 or Name - £2.50
     const matchSimplePrice = line.match(/^([^:\-]+?)[:\-]\s*[£$€]?([0-9.]+)$/i);
     if (matchSimplePrice) {
-      const name = matchSimplePrice[1].trim();
-      const price = parseFloat(matchSimplePrice[2]) || 0;
+      const name = (matchSimplePrice[1] || "").trim();
+      const price = parseFloat(matchSimplePrice[2] || "0") || 0;
       parsed.push({
         id: `parsed-${idx}`,
         name,
@@ -189,7 +189,9 @@ export function ShoppingBreakdownDialog({
   const handleItemChange = (index: number, field: keyof ShoppingExpenseItem, value: any) => {
     setEditableItems((prev) => {
       const next = [...prev];
-      const cur = { ...next[index], [field]: value };
+      const existing = next[index];
+      if (!existing) return prev;
+      const cur: ShoppingExpenseItem = { ...existing, [field]: value };
 
       if (field === "quantity" || field === "price") {
         const qty = field === "quantity" ? parseFloat(value) || 0 : cur.quantity || 0;

@@ -146,7 +146,7 @@ export function ViewCompletedTaskDialog({
               ) : null}
 
               <span
-                className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider border ${priorityConfig.color}`}
+                className={`px-2 py-0.5 rounded-md text-[10px] font-bold uppercase tracking-wider border ${priorityConfig?.color ?? ""}`}
               >
                 {task.priority}
               </span>

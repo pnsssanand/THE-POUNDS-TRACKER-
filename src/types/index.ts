@@ -127,11 +127,11 @@ export interface ShoppingItem {
   name: string;
   estimatedPrice: number; // Price per unit in GBP
   quantity: number;
-  unit?: string; // pcs, kg, pack, etc.
-  category?: string; // Groceries, Indian Store, etc.
-  store?: string;
+  unit?: string | undefined; // pcs, kg, pack, etc.
+  category?: string | undefined; // Groceries, Indian Store, etc.
+  store?: string | undefined;
   isBought: boolean;
-  notes?: string;
+  notes?: string | undefined;
   createdAt?: string | undefined;
   updatedAt?: string | undefined;
 }

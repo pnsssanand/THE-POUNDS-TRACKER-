@@ -72,12 +72,10 @@ function ProfilePage() {
         photoPublicId: result.publicId
       });
       setProfile(prev => prev ? { ...prev, photoURL: result.secureUrl, photoPublicId: result.publicId } : null);
-      if (window.toast) toast.success("Profile picture updated!");
-      else alert("Profile picture updated!");
+      toast.success("Profile picture updated!");
     } catch (err: any) {
       console.error(err);
-      if (window.toast) toast.error(err.message || "Failed to upload image");
-      else alert(err.message || "Failed to upload image");
+      toast.error(err.message || "Failed to upload image");
     } finally {
       setIsUploading(false);
     }
@@ -130,12 +128,10 @@ function ProfilePage() {
             }
           : null,
       );
-      if (window.toast) toast.success("Profile saved successfully");
-      else alert("Profile saved successfully");
+      toast.success("Profile saved successfully");
     } catch (err) {
       console.error(err);
-      if (window.toast) toast.error("Failed to save profile");
-      else alert("Failed to save profile");
+      toast.error("Failed to save profile");
     } finally {
       setIsSaving(false);
     }

@@ -45,11 +45,14 @@ export function useDashboardData() {
       });
 
     // Subscribe to collections
-    const unsubSessions = subscribeWorkSessions(uid, setSessions, setError);
-    const unsubExpenses = subscribeExpenses(uid, setExpenses, setError);
-    const unsubSavings = subscribeSavings(uid, setSavings, setError);
-    const unsubUpcoming = subscribeUpcomingPayments(uid, setUpcoming, setError);
-    const unsubIncoming = subscribeIncomingPayments(uid, setIncoming, setError);
+    const handleError = (err: unknown) => {
+      setError(err instanceof Error ? err : new Error(String(err)));
+    };
+    const unsubSessions = subscribeWorkSessions(uid, setSessions, handleError);
+    const unsubExpenses = subscribeExpenses(uid, setExpenses, handleError);
+    const unsubSavings = subscribeSavings(uid, setSavings, handleError);
+    const unsubUpcoming = subscribeUpcomingPayments(uid, setUpcoming, handleError);
+    const unsubIncoming = subscribeIncomingPayments(uid, setIncoming, handleError);
 
     // Give it a short delay to load initial data, or we just set loading to false immediately
     // since Firestore subscriptions trigger synchronously with cache.

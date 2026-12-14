@@ -90,7 +90,7 @@ export function monthKey(iso: string = todayISO()): string {
 }
 
 export function previousMonthKey(currentMonth: string = monthKey()): string {
-  const [y, m] = currentMonth.split("-").map(Number);
+  const [y = 0, m = 1] = currentMonth.split("-").map(Number);
   let prevM = m - 1;
   let prevY = y;
   if (prevM === 0) {
