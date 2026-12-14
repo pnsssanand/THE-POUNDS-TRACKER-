@@ -210,6 +210,7 @@ export function KitchenInventoryTab({
     const input = {
       name: name.trim(),
       category: category || "Groceries",
+      manualCategory: editingId ? true : undefined,
       quantity: Math.max(0.1, parseFloat(quantity) || 1),
       unit: unit || "pcs",
       remainingPercent: pct,

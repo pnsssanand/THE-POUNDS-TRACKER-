@@ -219,6 +219,7 @@ export interface KitchenItem {
   id: string;
   name: string;
   category: string;
+  manualCategory?: boolean | undefined;
   quantity: number;
   unit: string;
   remainingPercent: number; // 0 to 100
@@ -233,6 +234,7 @@ export interface PriceComparisonItem {
   id: string;
   name: string;
   category: string;
+  manualCategory?: boolean | undefined;
   quantity: number;
   unit: string;
   ukPriceGbp: number; // Price in UK (£) for this quantity

@@ -160,7 +160,9 @@ export function KitchenPage() {
     }
 
     // Auto-categorize existing vegetables & fruits into separate "Vegetables" and "Fruits" categories
+    // (Skip items where the user has manually edited & saved the category)
     const kitchenToUpdate = kitchenItems.filter((k) => {
+      if (k.manualCategory) return false;
       if (migratedCategoriesRef.current.has(`k:${k.id}`)) return false;
       const shouldAutoDetect =
         !k.category ||
@@ -186,6 +188,7 @@ export function KitchenPage() {
     }
 
     const comparisonToUpdate = comparisonItems.filter((c) => {
+      if (c.manualCategory) return false;
       if (migratedCategoriesRef.current.has(`c:${c.id}`)) return false;
       const shouldAutoDetect =
         !c.category ||

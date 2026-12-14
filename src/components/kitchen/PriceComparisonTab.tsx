@@ -120,6 +120,7 @@ export function PriceComparisonTab({
     const input = {
       name: name.trim(),
       category: category || "Groceries",
+      manualCategory: editingId ? true : undefined,
       quantity: Math.max(0.01, parseFloat(quantity) || 1),
       unit: unit || "kg",
       ukPriceGbp: Math.max(0, parsedUk),
