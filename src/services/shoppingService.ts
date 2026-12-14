@@ -14,6 +14,7 @@ export const SHOPPING_CATEGORIES = [
   "Groceries",
   "Vegetables",
   "Fruits",
+  "Dry Fruits",
   "Dairy & Eggs",
   "Bakery",
   "Meat & Seafood",
@@ -42,6 +43,239 @@ const NON_PRODUCE_MODIFIERS = [
   "biscuit",
   "cookie",
   "ice cream",
+];
+
+const DRY_FRUIT_KEYWORDS = [
+  "dry fruit",
+  "dry fruits",
+  "almond",
+  "almonds",
+  "badam",
+  "cashew",
+  "cashews",
+  "kaju",
+  "pistachio",
+  "pistachios",
+  "pista",
+  "walnut",
+  "walnuts",
+  "akhrot",
+  "raisin",
+  "raisins",
+  "kishmish",
+  "dates",
+  "khajoor",
+  "anjeer",
+  "dried fig",
+  "dried figs",
+  "makhana",
+  "fox nut",
+  "fox nuts",
+  "peanut",
+  "peanuts",
+  "groundnut",
+  "groundnuts",
+  "hazelnut",
+  "pecan",
+  "macadamia",
+  "brazil nut",
+  "pine nut",
+  "chia seed",
+  "chia seeds",
+  "flax seed",
+  "flax seeds",
+  "pumpkin seed",
+  "pumpkin seeds",
+  "sunflower seed",
+  "sunflower seeds",
+  "sesame seed",
+  "sesame seeds",
+  "melon seed",
+  "watermelon seeds",
+  "prune",
+  "prunes",
+  "dried apricot",
+  "cranberry",
+  "cranberries",
+  "mixed nuts",
+  "nuts",
+];
+
+const DAIRY_EGGS_KEYWORDS = [
+  "milk",
+  "egg",
+  "eggs",
+  "butter",
+  "ghee",
+  "cheese",
+  "cheddar",
+  "mozzarella",
+  "paneer",
+  "yogurt",
+  "yoghurt",
+  "curd",
+  "dahi",
+  "cream",
+  "double cream",
+  "sour cream",
+  "buttermilk",
+  "chaas",
+  "lassi",
+  "oat milk",
+  "almond milk",
+  "soy milk",
+  "condensed milk",
+  "custard",
+];
+
+const MEAT_SEAFOOD_KEYWORDS = [
+  "chicken",
+  "prawn",
+  "prawns",
+  "shrimp",
+  "fish",
+  "salmon",
+  "tuna",
+  "cod",
+  "mackerel",
+  "sardine",
+  "mutton",
+  "lamb",
+  "goat",
+  "beef",
+  "pork",
+  "bacon",
+  "sausage",
+  "sausages",
+  "turkey",
+  "crab",
+  "lobster",
+  "squid",
+  "keema",
+  "mince",
+];
+
+const BAKERY_KEYWORDS = [
+  "bread",
+  "brown bread",
+  "white bread",
+  "sourdough",
+  "bun",
+  "buns",
+  "bagel",
+  "bagels",
+  "croissant",
+  "croissants",
+  "cake",
+  "muffin",
+  "muffins",
+  "pastry",
+  "toast",
+  "rusk",
+  "tortilla",
+  "wrap",
+  "wraps",
+  "pita",
+  "naan",
+  "paratha",
+  "chapati",
+  "roti",
+  "pav",
+  "donut",
+  "doughnut",
+];
+
+const HOUSEHOLD_KEYWORDS = [
+  "detergent",
+  "washing powder",
+  "washing liquid",
+  "fabric softener",
+  "dishwash",
+  "dish soap",
+  "washing up",
+  "fairy",
+  "bleach",
+  "toilet paper",
+  "toilet roll",
+  "tissue",
+  "tissues",
+  "kitchen roll",
+  "paper towel",
+  "foil",
+  "aluminium foil",
+  "cling film",
+  "bin bag",
+  "bin bags",
+  "trash bag",
+  "sponge",
+  "scrubber",
+  "cleaner",
+  "disinfectant",
+  "floor cleaner",
+  "surf",
+  "ariel",
+  "comfort",
+  "harpic",
+  "lizol",
+  "vim",
+];
+
+const PERSONAL_CARE_KEYWORDS = [
+  "shampoo",
+  "conditioner",
+  "soap",
+  "body wash",
+  "shower gel",
+  "face wash",
+  "toothpaste",
+  "toothbrush",
+  "mouthwash",
+  "deodorant",
+  "perfume",
+  "lotion",
+  "moisturizer",
+  "sunscreen",
+  "razor",
+  "shaving",
+  "cotton",
+  "sanitary",
+  "hair oil",
+  "handwash",
+  "hand wash",
+];
+
+const SNACKS_DRINKS_KEYWORDS = [
+  "tea",
+  "chai",
+  "coffee",
+  "biscuit",
+  "biscuits",
+  "cookie",
+  "cookies",
+  "chips",
+  "crisps",
+  "chocolate",
+  "chocolates",
+  "namkeen",
+  "mixture",
+  "bhujia",
+  "murukku",
+  "popcorn",
+  "soda",
+  "cola",
+  "coke",
+  "pepsi",
+  "sprite",
+  "juice",
+  "energy drink",
+  "water",
+  "sparkling water",
+  "ice cream",
+  "candy",
+  "sweets",
+  "noodles",
+  "maggi",
+  "snacks",
 ];
 
 const VEGETABLE_KEYWORDS = [
@@ -204,18 +438,11 @@ const FRUIT_KEYWORDS = [
 ];
 
 /**
- * Automatically detect whether an item name is a Vegetable or Fruit.
+ * Automatically detect the best category for an item name based on inventory keywords.
  */
-export function detectProduceCategory(
-  name: string,
-): "Vegetables" | "Fruits" | null {
+export function detectItemCategory(name: string): string | null {
   const normalized = name.trim().toLowerCase();
   if (!normalized) return null;
-
-  // Skip processed items like "Amla pickle", "Mango juice", "Garlic powder"
-  if (NON_PRODUCE_MODIFIERS.some((mod) => normalized.includes(mod))) {
-    return null;
-  }
 
   const matchesKeyword = (keywords: string[]) =>
     keywords.some((kw) => {
@@ -223,10 +450,25 @@ export function detectProduceCategory(
       return new RegExp(`\\b${escaped}\\b`, "i").test(normalized);
     });
 
+  if (matchesKeyword(DRY_FRUIT_KEYWORDS)) return "Dry Fruits";
+  if (matchesKeyword(HOUSEHOLD_KEYWORDS)) return "Household & Cleaning";
+  if (matchesKeyword(PERSONAL_CARE_KEYWORDS)) return "Personal Care";
+  if (matchesKeyword(DAIRY_EGGS_KEYWORDS)) return "Dairy & Eggs";
+  if (matchesKeyword(MEAT_SEAFOOD_KEYWORDS)) return "Meat & Seafood";
+  if (matchesKeyword(BAKERY_KEYWORDS)) return "Bakery";
+  if (matchesKeyword(SNACKS_DRINKS_KEYWORDS)) return "Snacks & Drinks";
+
+  // Skip processed items like "Amla pickle", "Mango juice", "Garlic powder" for fresh produce
+  if (NON_PRODUCE_MODIFIERS.some((mod) => normalized.includes(mod))) {
+    return null;
+  }
+
   if (matchesKeyword(VEGETABLE_KEYWORDS)) return "Vegetables";
   if (matchesKeyword(FRUIT_KEYWORDS)) return "Fruits";
   return null;
 }
+
+export const detectProduceCategory = detectItemCategory;
 
 export const SHOPPING_UNITS = [
   "pcs",

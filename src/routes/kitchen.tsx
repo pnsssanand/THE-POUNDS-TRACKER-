@@ -9,7 +9,7 @@ import {
   updateKitchenItem,
   updatePriceComparisonItem,
 } from "../services/kitchenService";
-import { subscribeShoppingItems, detectProduceCategory } from "../services/shoppingService";
+import { subscribeShoppingItems, detectItemCategory } from "../services/shoppingService";
 import { getSettings } from "../services/userService";
 import { setStoredGbpRate } from "../lib/format";
 import { useLiveGbpRate } from "../services/exchangeRateService";
@@ -159,7 +159,7 @@ export function KitchenPage() {
       });
     }
 
-    // Auto-categorize existing vegetables & fruits into separate "Vegetables" and "Fruits" categories
+    // Auto-categorize existing items into their respective categories
     // (Skip items where the user has manually edited & saved the category)
     const kitchenToUpdate = kitchenItems.filter((k) => {
       if (k.manualCategory) return false;
@@ -167,9 +167,10 @@ export function KitchenPage() {
       const shouldAutoDetect =
         !k.category ||
         k.category === "Groceries" ||
-        k.category === "Vegetables & Fruits";
+        k.category === "Vegetables & Fruits" ||
+        k.category === "Fruits"; // Allow Dates -> Dry Fruits migration if not manually edited
       if (!shouldAutoDetect) return false;
-      const detected = detectProduceCategory(k.name);
+      const detected = detectItemCategory(k.name);
       return Boolean(detected && detected !== k.category);
     });
 
@@ -179,7 +180,7 @@ export function KitchenPage() {
       }
       Promise.all(
         kitchenToUpdate.map((k) => {
-          const detected = detectProduceCategory(k.name)!;
+          const detected = detectItemCategory(k.name)!;
           return updateKitchenItem(uid, k.id, { category: detected });
         }),
       ).catch((err) => {
@@ -193,9 +194,10 @@ export function KitchenPage() {
       const shouldAutoDetect =
         !c.category ||
         c.category === "Groceries" ||
-        c.category === "Vegetables & Fruits";
+        c.category === "Vegetables & Fruits" ||
+        c.category === "Fruits";
       if (!shouldAutoDetect) return false;
-      const detected = detectProduceCategory(c.name);
+      const detected = detectItemCategory(c.name);
       return Boolean(detected && detected !== c.category);
     });
 
@@ -205,7 +207,7 @@ export function KitchenPage() {
       }
       Promise.all(
         comparisonToUpdate.map((c) => {
-          const detected = detectProduceCategory(c.name)!;
+          const detected = detectItemCategory(c.name)!;
           return updatePriceComparisonItem(uid, c.id, { category: detected });
         }),
       ).catch((err) => {
