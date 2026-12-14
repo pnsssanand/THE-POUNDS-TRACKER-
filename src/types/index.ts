@@ -116,6 +116,8 @@ export interface Saving {
   accountType: "cash" | "bank";
   accountName: string;
   amount: number;
+  currency?: "GBP" | "INR" | undefined;
+  amountInr?: number | undefined;
   createdAt?: string | undefined;
   updatedAt?: string | undefined;
 }

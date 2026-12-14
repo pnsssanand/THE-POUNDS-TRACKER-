@@ -278,7 +278,7 @@ export function KitchenInventoryTab({
     [lowStockItems, shoppingItems],
   );
 
-  // Filtered list (low stock sorted first)
+  // Filtered list (stable alphabetical order so editing or adjusting % never jumps the item away from the user)
   const filteredItems = useMemo(() => {
     return kitchenItems
       .filter((item) => {
@@ -294,7 +294,7 @@ export function KitchenInventoryTab({
           categoryFilter === "all" || item.category === categoryFilter;
         return matchesSearch && matchesStock && matchesCategory;
       })
-      .sort((a, b) => (a.remainingPercent ?? 0) - (b.remainingPercent ?? 0));
+      .sort((a, b) => a.name.localeCompare(b.name));
   }, [kitchenItems, searchTerm, stockFilter, categoryFilter]);
 
   return (

@@ -5,6 +5,7 @@ import {
   subscribeKitchenItems,
   subscribePriceComparisons,
   addPriceComparisonItem,
+  deletePriceComparisonItem,
 } from "../services/kitchenService";
 import { subscribeShoppingItems } from "../services/shoppingService";
 import { getSettings } from "../services/userService";
@@ -36,6 +37,7 @@ export function KitchenPage() {
   const [loadingKitchen, setLoadingKitchen] = useState(true);
   const [loadingComparison, setLoadingComparison] = useState(true);
   const syncedComparisonNamesRef = useRef<Set<string>>(new Set());
+  const deletingComparisonIdsRef = useRef<Set<string>>(new Set());
   const gbpRate = useLiveGbpRate(settings?.gbpToInrRate);
 
   useEffect(() => {
@@ -89,43 +91,70 @@ export function KitchenPage() {
     };
   }, [uid]);
 
-  // Automatically sync all existing and newly added Kitchen Inventory items into UK vs India Prices
+  // Automatically sync Kitchen Inventory <-> UK vs India Prices:
+  // 1. Add missing kitchen items to UK vs India Prices
+  // 2. Remove items from UK vs India Prices that are no longer in Kitchen Inventory
   useEffect(() => {
     if (!uid || loadingKitchen || loadingComparison) return;
 
-    const existingNames = new Set(
-      comparisonItems.map((c) => c.name.trim().toLowerCase()),
+    const kitchenNames = new Set(
+      kitchenItems.map((k) => k.name.trim().toLowerCase()).filter(Boolean),
+    );
+    const existingComparisonNames = new Set(
+      comparisonItems.map((c) => c.name.trim().toLowerCase()).filter(Boolean),
     );
 
     const missingItems = kitchenItems.filter((k) => {
       const normalized = k.name.trim().toLowerCase();
       return (
         normalized.length > 0 &&
-        !existingNames.has(normalized) &&
+        !existingComparisonNames.has(normalized) &&
         !syncedComparisonNamesRef.current.has(normalized)
       );
     });
 
-    if (missingItems.length === 0) return;
+    if (missingItems.length > 0) {
+      for (const item of missingItems) {
+        syncedComparisonNamesRef.current.add(item.name.trim().toLowerCase());
+      }
 
-    for (const item of missingItems) {
-      syncedComparisonNamesRef.current.add(item.name.trim().toLowerCase());
+      Promise.all(
+        missingItems.map((item) =>
+          addPriceComparisonItem(uid, {
+            name: item.name.trim(),
+            category: item.category || "Groceries",
+            quantity: item.quantity || 1,
+            unit: item.unit || "pcs",
+            ukPriceGbp: item.estimatedPrice || 0,
+            indiaPriceInr: 0,
+          }),
+        ),
+      ).catch((err) => {
+        console.error("Failed to sync kitchen items to price comparison:", err);
+      });
     }
 
-    Promise.all(
-      missingItems.map((item) =>
-        addPriceComparisonItem(uid, {
-          name: item.name.trim(),
-          category: item.category || "Groceries",
-          quantity: item.quantity || 1,
-          unit: item.unit || "pcs",
-          ukPriceGbp: item.estimatedPrice || 0,
-          indiaPriceInr: 0,
-        }),
-      ),
-    ).catch((err) => {
-      console.error("Failed to sync kitchen items to price comparison:", err);
+    // Remove items from UK vs India Prices that are not in Kitchen Inventory
+    const extraComparisonItems = comparisonItems.filter((c) => {
+      const normalized = c.name.trim().toLowerCase();
+      return (
+        !kitchenNames.has(normalized) &&
+        !deletingComparisonIdsRef.current.has(c.id)
+      );
     });
+
+    if (extraComparisonItems.length > 0) {
+      for (const item of extraComparisonItems) {
+        deletingComparisonIdsRef.current.add(item.id);
+        syncedComparisonNamesRef.current.delete(item.name.trim().toLowerCase());
+      }
+
+      Promise.all(
+        extraComparisonItems.map((item) => deletePriceComparisonItem(uid, item.id)),
+      ).catch((err) => {
+        console.error("Failed to remove deleted kitchen items from price comparison:", err);
+      });
+    }
   }, [uid, kitchenItems, comparisonItems, loadingKitchen, loadingComparison]);
 
   if (!uid) return null;

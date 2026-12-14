@@ -89,22 +89,18 @@ export function getLastGbpRateFetchTime(): number | null {
 }
 
 /**
- * React hook that returns the active GBP -> INR rate and automatically
- * updates whenever a new live rate is synced across the app.
+ * React hook that returns the active GBP -> INR rate (set manually by the user)
+ * and updates whenever the user changes it on the Dashboard.
  */
 export function useLiveGbpRate(preferredRate?: number): number {
   const [rate, setRate] = useState<number>(() => {
-    if (getLastGbpRateFetchTime()) {
-      return getStoredGbpRate();
-    }
     return preferredRate && preferredRate > 0 ? preferredRate : getStoredGbpRate();
   });
 
   useEffect(() => {
-    if (getLastGbpRateFetchTime()) {
-      setRate(getStoredGbpRate());
-    } else if (preferredRate && preferredRate > 0) {
+    if (preferredRate && preferredRate > 0) {
       setRate(preferredRate);
+      setStoredGbpRate(preferredRate);
     }
   }, [preferredRate]);
 

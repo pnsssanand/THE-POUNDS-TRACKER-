@@ -14,7 +14,7 @@ import { Input } from "../components/ui/input";
 import { Label } from "../components/ui/label";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogTrigger, DialogFooter } from "../components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "../components/ui/select";
-import { Lock, Unlock, ShieldCheck, Plus, Trash2, Wallet, RefreshCw, Edit2, ArrowLeftRight } from "lucide-react";
+import { Lock, Unlock, ShieldCheck, Plus, Trash2, Wallet, RefreshCw, Edit2, ArrowLeftRight, Calendar } from "lucide-react";
 
 export const Route = createFileRoute("/savings")({
   component: SavingsPage,
@@ -126,8 +126,13 @@ function SavingsPage() {
     setName(s.name);
     setAccountType(s.accountType);
     setAccountName(s.accountName);
-    setAmount(s.amount.toString());
-    setCurrency("GBP");
+    if (s.currency === "INR" && s.amountInr !== undefined) {
+      setAmount(s.amountInr.toString());
+      setCurrency("INR");
+    } else {
+      setAmount(s.amount.toString());
+      setCurrency("GBP");
+    }
     setIsOpen(true);
   };
 
@@ -142,7 +147,9 @@ function SavingsPage() {
         name,
         accountType,
         accountName,
-        amount: finalAmountGBP
+        amount: finalAmountGBP,
+        currency,
+        amountInr: currency === "INR" ? rawNum : undefined,
       };
       
       if (editingId) {
@@ -360,32 +367,73 @@ function SavingsPage() {
       </Card>
 
       <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-        {savings.map(s => (
-          <Card key={s.id} className="shadow-sm border-t-4 border-t-emerald-500">
-            <CardContent className="p-6">
-              <div className="flex justify-between items-start">
-                <div>
-                  <h3 className="font-bold text-lg">{s.name}</h3>
-                  <div className="flex items-center text-sm text-zinc-500 mt-1">
-                    <Wallet className="w-4 h-4 mr-1" /> {s.accountType === "bank" ? "Bank:" : "Location:"} {s.accountName}
+        {savings.map((s) => {
+          const isInr = s.currency === "INR";
+          const displayInr =
+            isInr && s.amountInr !== undefined
+              ? `₹${Math.round(s.amountInr).toLocaleString("en-IN")}`
+              : formatINR(s.amount, gbpRate);
+
+          const rawDate = s.updatedAt || s.createdAt;
+          let updatedDateLabel = "Not recorded";
+          if (rawDate) {
+            let d: Date | null = null;
+            if (typeof rawDate === "string") {
+              d = new Date(rawDate);
+            } else if (typeof rawDate === "object" && "toDate" in (rawDate as object)) {
+              d = (rawDate as { toDate: () => Date }).toDate();
+            } else if (typeof rawDate === "object" && "seconds" in (rawDate as object)) {
+              d = new Date(((rawDate as { seconds: number }).seconds || 0) * 1000);
+            }
+            if (d && !isNaN(d.getTime())) {
+              const datePart = d.toLocaleDateString("en-GB", {
+                day: "2-digit",
+                month: "short",
+                year: "numeric",
+              });
+              const monthPart = d.toLocaleDateString("en-GB", {
+                month: "short",
+                year: "numeric",
+              });
+              updatedDateLabel = `${datePart} (${monthPart})`;
+            }
+          }
+
+          return (
+            <Card key={s.id} className="shadow-sm border-t-4 border-t-emerald-500">
+              <CardContent className="p-6">
+                <div className="flex justify-between items-start">
+                  <div>
+                    <h3 className="font-bold text-lg">{s.name}</h3>
+                    <div className="flex items-center text-sm text-zinc-500 mt-1">
+                      <Wallet className="w-4 h-4 mr-1" /> {s.accountType === "bank" ? "Bank:" : "Location:"} {s.accountName}
+                    </div>
+                  </div>
+                  <div className="flex">
+                    <Button variant="ghost" size="icon" onClick={() => handleEdit(s)} className="text-blue-500 hover:text-blue-600 hover:bg-blue-50 h-8 w-8 -mr-1 -mt-2">
+                      <Edit2 className="w-4 h-4" />
+                    </Button>
+                    <Button variant="ghost" size="icon" onClick={() => handleDelete(s.id)} className="text-red-500 h-8 w-8 -mr-2 -mt-2">
+                      <Trash2 className="w-4 h-4" />
+                    </Button>
                   </div>
                 </div>
-                <div className="flex">
-                  <Button variant="ghost" size="icon" onClick={() => handleEdit(s)} className="text-blue-500 hover:text-blue-600 hover:bg-blue-50 h-8 w-8 -mr-1 -mt-2">
-                    <Edit2 className="w-4 h-4" />
-                  </Button>
-                  <Button variant="ghost" size="icon" onClick={() => handleDelete(s.id)} className="text-red-500 h-8 w-8 -mr-2 -mt-2">
-                    <Trash2 className="w-4 h-4" />
-                  </Button>
+                <div className="mt-4 pt-4 border-t border-zinc-100 dark:border-zinc-800 flex justify-between items-end">
+                  <div className="text-2xl font-bold text-zinc-900 dark:text-zinc-50">
+                    {isInr ? displayInr : formatMoney(s.amount)}
+                  </div>
+                  <div className="text-sm font-semibold text-zinc-500">
+                    {isInr ? `≈ ${formatMoney(s.amount)}` : displayInr}
+                  </div>
                 </div>
-              </div>
-              <div className="mt-4 pt-4 border-t border-zinc-100 dark:border-zinc-800 flex justify-between items-end">
-                <div className="text-2xl font-bold text-zinc-900 dark:text-zinc-50">{formatMoney(s.amount)}</div>
-                <div className="text-sm font-medium text-zinc-500">{formatINR(s.amount)}</div>
-              </div>
-            </CardContent>
-          </Card>
-        ))}
+                <div className="mt-2.5 flex items-center gap-1.5 text-[11px] text-zinc-400">
+                  <Calendar className="w-3 h-3" />
+                  <span>Last updated: {updatedDateLabel}</span>
+                </div>
+              </CardContent>
+            </Card>
+          );
+        })}
         {savings.length === 0 && (
           <div className="col-span-full text-center py-12 text-zinc-500">
             Your vault is currently empty. Add some savings to secure them here.
