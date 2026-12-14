@@ -18,6 +18,9 @@ import {
   subscribeWeeklyAvailability,
   confirmWeeklyAvailabilityForWeek,
   getUKWeekDays,
+  getGMTDateParts,
+  getDayOfWeekFromDate,
+  calculateDayAvailableHours,
   DEFAULT_WEEKLY_AVAILABILITY,
   formatTime12h,
 } from "../services/availabilityService";
@@ -658,19 +661,39 @@ function TodoListPage() {
           </CardContent>
         </Card>
 
-        {/* High Priority Tasks */}
-        <Card className="shadow-xs border-l-4 border-l-red-500">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium text-zinc-500">High Priority</CardTitle>
-            <Flame className="w-4 h-4 text-red-500" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold text-red-600 dark:text-red-400">
-              {highPriorityTasks.length}
-            </div>
-            <p className="text-xs text-zinc-500 mt-1">Urgent attention needed</p>
-          </CardContent>
-        </Card>
+        {/* Today's Available Hours (in place of High Priority) */}
+        {(() => {
+          const gmtTodayISO = getGMTDateParts().dateISO;
+          const todayDayName = getDayOfWeekFromDate(gmtTodayISO);
+          const todaySlots = availability[todayDayName] || [];
+          const todayAvailableHours = calculateDayAvailableHours(todaySlots);
+          const slotSummary =
+            todaySlots.length > 0
+              ? todaySlots
+                  .map((s) => `${formatTime12h(s.start)} – ${formatTime12h(s.end)}`)
+                  .join(", ")
+              : "No slots set for today";
+
+          return (
+            <Card className="shadow-xs border-l-4 border-l-blue-500">
+              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
+                <CardTitle className="text-sm font-medium text-zinc-500">
+                  Today Available Hours
+                </CardTitle>
+                <Clock className="w-4 h-4 text-blue-500" />
+              </CardHeader>
+              <CardContent>
+                <div className="text-3xl font-bold text-blue-600 dark:text-blue-400">
+                  {todayAvailableHours}
+                  <span className="text-sm font-normal text-zinc-500 ml-1">hrs</span>
+                </div>
+                <p className="text-xs text-zinc-500 mt-1 truncate" title={`${todayDayName}: ${slotSummary}`}>
+                  {todayDayName} · {slotSummary}
+                </p>
+              </CardContent>
+            </Card>
+          );
+        })()}
 
         {/* Completed Tasks & Progress */}
         <Card className="shadow-xs border-l-4 border-l-indigo-500">
