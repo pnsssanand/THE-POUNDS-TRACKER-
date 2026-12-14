@@ -62,7 +62,7 @@ export function KitchenInventoryTab({
   loading,
 }: KitchenInventoryTabProps) {
   const [searchTerm, setSearchTerm] = useState("");
-  const [stockFilter, setStockFilter] = useState<"all" | "low" | "ok">("all");
+  const [stockFilter, setStockFilter] = useState<"all" | "low" | "below50" | "ok">("all");
   const [categoryFilter, setCategoryFilter] = useState<string>("all");
 
   // Quick Add state
@@ -272,6 +272,10 @@ export function KitchenInventoryTab({
     () => kitchenItems.filter((i) => (i.remainingPercent ?? 0) < 20),
     [kitchenItems],
   );
+  const below50Items = useMemo(
+    () => kitchenItems.filter((i) => (i.remainingPercent ?? 0) < 50),
+    [kitchenItems],
+  );
   const wellStockedCount = totalCount - lowStockItems.length;
   const syncedCount = useMemo(
     () => lowStockItems.filter((i) => isInShoppingList(i.name)).length,
@@ -285,10 +289,12 @@ export function KitchenInventoryTab({
         const matchesSearch =
           item.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
           (item.store && item.store.toLowerCase().includes(searchTerm.toLowerCase()));
-        const isLow = (item.remainingPercent ?? 0) < 20;
+        const pct = item.remainingPercent ?? 0;
+        const isLow = pct < 20;
         const matchesStock =
           stockFilter === "all" ||
           (stockFilter === "low" && isLow) ||
+          (stockFilter === "below50" && pct < 50) ||
           (stockFilter === "ok" && !isLow);
         const matchesCategory =
           categoryFilter === "all" || item.category === categoryFilter;
@@ -422,6 +428,19 @@ export function KitchenInventoryTab({
             className="h-8 text-xs"
           >
             Below 20% ({lowStockItems.length})
+          </Button>
+          <Button
+            variant={stockFilter === "below50" ? "default" : "outline"}
+            size="sm"
+            onClick={() => setStockFilter("below50")}
+            className={cn(
+              "h-8 text-xs",
+              stockFilter === "below50"
+                ? "bg-amber-600 hover:bg-amber-700 text-white"
+                : "border-amber-300 text-amber-700 hover:bg-amber-50 dark:border-amber-800 dark:text-amber-300",
+            )}
+          >
+            Below 50% ({below50Items.length})
           </Button>
           <Button
             variant={stockFilter === "ok" ? "default" : "outline"}
