@@ -289,8 +289,9 @@ export function KitchenInventoryTab({
   const filteredItems = useMemo(() => {
     return kitchenItems
       .filter((item) => {
+        const itemName = (item.name || "").toLowerCase();
         const matchesSearch =
-          item.name.toLowerCase().includes(searchTerm.toLowerCase()) ||
+          itemName.includes(searchTerm.toLowerCase()) ||
           (item.store && item.store.toLowerCase().includes(searchTerm.toLowerCase()));
         const pct = item.remainingPercent ?? 0;
         const isLow = pct < 20;
@@ -303,7 +304,7 @@ export function KitchenInventoryTab({
           categoryFilter === "all" || item.category === categoryFilter;
         return matchesSearch && matchesStock && matchesCategory;
       })
-      .sort((a, b) => a.name.localeCompare(b.name));
+      .sort((a, b) => (a.name || "").localeCompare(b.name || ""));
   }, [kitchenItems, searchTerm, stockFilter, categoryFilter]);
 
   return (

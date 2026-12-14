@@ -101,14 +101,14 @@ export function KitchenPage() {
     if (!uid || loadingKitchen || loadingComparison) return;
 
     const kitchenNames = new Set(
-      kitchenItems.map((k) => k.name.trim().toLowerCase()).filter(Boolean),
+      kitchenItems.map((k) => (k.name || "").trim().toLowerCase()).filter(Boolean),
     );
     const existingComparisonNames = new Set(
-      comparisonItems.map((c) => c.name.trim().toLowerCase()).filter(Boolean),
+      comparisonItems.map((c) => (c.name || "").trim().toLowerCase()).filter(Boolean),
     );
 
     const missingItems = kitchenItems.filter((k) => {
-      const normalized = k.name.trim().toLowerCase();
+      const normalized = (k.name || "").trim().toLowerCase();
       return (
         normalized.length > 0 &&
         !existingComparisonNames.has(normalized) &&
@@ -118,13 +118,13 @@ export function KitchenPage() {
 
     if (missingItems.length > 0) {
       for (const item of missingItems) {
-        syncedComparisonNamesRef.current.add(item.name.trim().toLowerCase());
+        syncedComparisonNamesRef.current.add((item.name || "").trim().toLowerCase());
       }
 
       Promise.all(
         missingItems.map((item) =>
           addPriceComparisonItem(uid, {
-            name: item.name.trim(),
+            name: (item.name || "").trim(),
             category: item.category || "Groceries",
             quantity: item.quantity || 1,
             unit: item.unit || "pcs",
@@ -139,7 +139,7 @@ export function KitchenPage() {
 
     // Remove items from UK vs India Prices that are not in Kitchen Inventory
     const extraComparisonItems = comparisonItems.filter((c) => {
-      const normalized = c.name.trim().toLowerCase();
+      const normalized = (c.name || "").trim().toLowerCase();
       return (
         !kitchenNames.has(normalized) &&
         !deletingComparisonIdsRef.current.has(c.id)
@@ -149,7 +149,7 @@ export function KitchenPage() {
     if (extraComparisonItems.length > 0) {
       for (const item of extraComparisonItems) {
         deletingComparisonIdsRef.current.add(item.id);
-        syncedComparisonNamesRef.current.delete(item.name.trim().toLowerCase());
+        syncedComparisonNamesRef.current.delete((item.name || "").trim().toLowerCase());
       }
 
       Promise.all(

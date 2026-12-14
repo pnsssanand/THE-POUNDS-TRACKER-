@@ -440,8 +440,8 @@ const FRUIT_KEYWORDS = [
 /**
  * Automatically detect the best category for an item name based on inventory keywords.
  */
-export function detectItemCategory(name: string): string | null {
-  const normalized = name.trim().toLowerCase();
+export function detectItemCategory(name?: string | null): string | null {
+  const normalized = (name || "").trim().toLowerCase();
   if (!normalized) return null;
 
   const matchesKeyword = (keywords: string[]) =>
