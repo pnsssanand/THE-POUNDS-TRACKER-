@@ -538,7 +538,8 @@ export function calculateAdvancedWeeklyMetrics(
 export function subscribeWeeklyAvailability(
   uid: string,
   onData: (data: WeeklyAvailability) => void,
-  onError: (err: unknown) => void
+  onError: (err: unknown) => void,
+  onMeta?: (meta: { lastConfirmedWeekStart: string | null }) => void,
 ): () => void {
   const ref = doc(getDb(), "users", uid, "settings", "weeklyAvailability");
   return onSnapshot(
@@ -546,6 +547,7 @@ export function subscribeWeeklyAvailability(
     (snap) => {
       if (!snap.exists()) {
         onData(DEFAULT_WEEKLY_AVAILABILITY);
+        onMeta?.({ lastConfirmedWeekStart: null });
         return;
       }
       const raw = snap.data();
@@ -556,6 +558,12 @@ export function subscribeWeeklyAvailability(
         }
       }
       onData(result);
+      onMeta?.({
+        lastConfirmedWeekStart:
+          typeof raw["lastConfirmedWeekStart"] === "string"
+            ? raw["lastConfirmedWeekStart"]
+            : null,
+      });
     },
     onError
   );
@@ -580,12 +588,35 @@ export async function getWeeklyAvailability(uid: string): Promise<WeeklyAvailabi
 }
 
 /**
- * Save weekly availability to Firestore
+ * Save weekly availability to Firestore and mark the current Monday week as confirmed/edited
  */
 export async function saveWeeklyAvailability(
   uid: string,
   availability: WeeklyAvailability
 ): Promise<void> {
-  await setDoc(doc(getDb(), "users", uid, "settings", "weeklyAvailability"), availability);
+  const currentWeekStart = getUKWeekDays().startOfWeekISO;
+  await setDoc(
+    doc(getDb(), "users", uid, "settings", "weeklyAvailability"),
+    {
+      ...availability,
+      lastConfirmedWeekStart: currentWeekStart,
+    },
+    { merge: true },
+  );
+}
+
+/**
+ * Mark the current week's availability as confirmed without changing time slots
+ */
+export async function confirmWeeklyAvailabilityForWeek(
+  uid: string,
+  weekStartISO?: string
+): Promise<void> {
+  const start = weekStartISO || getUKWeekDays().startOfWeekISO;
+  await setDoc(
+    doc(getDb(), "users", uid, "settings", "weeklyAvailability"),
+    { lastConfirmedWeekStart: start },
+    { merge: true },
+  );
 }
 

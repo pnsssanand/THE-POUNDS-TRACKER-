@@ -16,6 +16,8 @@ import {
 } from "../services/taskService";
 import {
   subscribeWeeklyAvailability,
+  confirmWeeklyAvailabilityForWeek,
+  getUKWeekDays,
   DEFAULT_WEEKLY_AVAILABILITY,
   formatTime12h,
 } from "../services/availabilityService";
@@ -72,6 +74,9 @@ function TodoListPage() {
   const [availability, setAvailability] = useState<WeeklyAvailability>(
     DEFAULT_WEEKLY_AVAILABILITY
   );
+  const [availabilityLoaded, setAvailabilityLoaded] = useState(false);
+  const [lastConfirmedWeekStart, setLastConfirmedWeekStart] = useState<string | null>(null);
+  const [isConfirmingWeek, setIsConfirmingWeek] = useState(false);
 
   // Modals state
   const [isAvailabilityOpen, setIsAvailabilityOpen] = useState(false);
@@ -173,13 +178,40 @@ function TodoListPage() {
       uid,
       (av) => {
         setAvailability(av);
+        setAvailabilityLoaded(true);
       },
       (err) => {
         console.error("Failed to load weekly availability:", err);
-      }
+        setAvailabilityLoaded(true);
+      },
+      (meta) => {
+        setLastConfirmedWeekStart(meta.lastConfirmedWeekStart);
+      },
     );
     return () => unsubscribe();
   }, [uid]);
+
+  const currentWeekInfo = useMemo(() => getUKWeekDays(), []);
+  const needsWeeklyAvailabilityEdit =
+    Boolean(uid) &&
+    availabilityLoaded &&
+    lastConfirmedWeekStart !== currentWeekInfo.startOfWeekISO &&
+    !isAvailabilityOpen;
+
+  const handleKeepSameAvailabilityThisWeek = async () => {
+    if (!uid) return;
+    setIsConfirmingWeek(true);
+    try {
+      await confirmWeeklyAvailabilityForWeek(uid, currentWeekInfo.startOfWeekISO);
+      setLastConfirmedWeekStart(currentWeekInfo.startOfWeekISO);
+      toast.success("Weekly availability confirmed for this week!");
+    } catch (err) {
+      console.error("Failed to confirm weekly availability:", err);
+      toast.error("Failed to confirm weekly availability");
+    } finally {
+      setIsConfirmingWeek(false);
+    }
+  };
 
   // Task lists
   const scheduledTasks = useMemo(() => tasks.filter((t) => t.status === "scheduled"), [tasks]);
@@ -396,10 +428,10 @@ function TodoListPage() {
         setViewingCompletedTask((prev) =>
           prev
             ? {
-                ...prev,
-                completionNotes: notes.trim() || undefined,
-                actualHours: actualHours !== undefined ? actualHours : prev.actualHours,
-              }
+              ...prev,
+              completionNotes: notes.trim() || undefined,
+              actualHours: actualHours !== undefined ? actualHours : prev.actualHours,
+            }
             : null
         );
       }
@@ -479,8 +511,8 @@ function TodoListPage() {
           isOverdue
             ? "bg-red-100 text-red-700 dark:bg-red-950/60 dark:text-red-400 border border-red-200 dark:border-red-800"
             : isToday
-            ? "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800"
-            : "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
+              ? "bg-amber-100 text-amber-800 dark:bg-amber-950/60 dark:text-amber-300 border border-amber-200 dark:border-amber-800"
+              : "bg-zinc-100 text-zinc-700 dark:bg-zinc-800 dark:text-zinc-300"
         )}
       >
         <Calendar className="w-3 h-3" />
@@ -827,8 +859,8 @@ function TodoListPage() {
                       isOverdue
                         ? "border-l-4 border-l-red-500 bg-red-50/10 dark:bg-red-950/10"
                         : isToday
-                        ? "border-l-4 border-l-amber-500"
-                        : "border-l-4 border-l-emerald-500"
+                          ? "border-l-4 border-l-amber-500"
+                          : "border-l-4 border-l-emerald-500"
                     )}
                   >
                     <CardContent className="p-4 sm:p-5 flex items-start gap-3.5">
@@ -1093,8 +1125,50 @@ function TodoListPage() {
         onOpenChange={setIsAvailabilityOpen}
         uid={uid}
         initialAvailability={availability}
-        onSaved={(newAv) => setAvailability(newAv)}
+        onSaved={(newAv) => {
+          setAvailability(newAv);
+          setLastConfirmedWeekStart(currentWeekInfo.startOfWeekISO);
+        }}
       />
+
+      {/* High Z-Index Weekly Monday Availability Reminder Popup */}
+      {needsWeeklyAvailabilityEdit && (
+        <div className="fixed inset-0 z-[100] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4 animate-in fade-in duration-200">
+          <Card className="w-full max-w-md shadow-2xl border-2 border-emerald-500 bg-white dark:bg-zinc-950 animate-in zoom-in-95 duration-200">
+            <CardHeader className="text-center space-y-3 pb-2">
+              <div className="mx-auto w-14 h-14 rounded-2xl bg-emerald-100 dark:bg-emerald-950 flex items-center justify-center text-emerald-600 dark:text-emerald-400 shadow-sm">
+                <CalendarDays className="w-8 h-8" />
+              </div>
+              <CardTitle className="text-xl font-extrabold text-zinc-900 dark:text-zinc-100">
+                Update Your Weekly Availability
+              </CardTitle>
+              <CardDescription className="text-sm">
+                A new week has started ({currentWeekInfo.days[0]?.formattedDate} –{" "}
+                {currentWeekInfo.days[6]?.formattedDate}). Please review or edit your available hours for this week.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-3 pt-2">
+              <Button
+                type="button"
+                onClick={() => setIsAvailabilityOpen(true)}
+                className="w-full bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+              >
+                <Settings2 className="w-4 h-4 mr-2" />
+                Edit Weekly Availability Now
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={handleKeepSameAvailabilityThisWeek}
+                disabled={isConfirmingWeek}
+                className="w-full"
+              >
+                {isConfirmingWeek ? "Confirming..." : "Keep Same Hours for This Week"}
+              </Button>
+            </CardContent>
+          </Card>
+        </div>
+      )}
 
       {/* 2. Schedule Task Modal (Enforces availability, prevents conflicts) */}
       <ScheduleTaskModal
