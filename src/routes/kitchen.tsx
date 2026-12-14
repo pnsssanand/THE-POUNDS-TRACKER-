@@ -6,8 +6,10 @@ import {
   subscribePriceComparisons,
   addPriceComparisonItem,
   deletePriceComparisonItem,
+  updateKitchenItem,
+  updatePriceComparisonItem,
 } from "../services/kitchenService";
-import { subscribeShoppingItems } from "../services/shoppingService";
+import { subscribeShoppingItems, detectProduceCategory } from "../services/shoppingService";
 import { getSettings } from "../services/userService";
 import { setStoredGbpRate } from "../lib/format";
 import { useLiveGbpRate } from "../services/exchangeRateService";
@@ -38,6 +40,7 @@ export function KitchenPage() {
   const [loadingComparison, setLoadingComparison] = useState(true);
   const syncedComparisonNamesRef = useRef<Set<string>>(new Set());
   const deletingComparisonIdsRef = useRef<Set<string>>(new Set());
+  const migratedCategoriesRef = useRef<Set<string>>(new Set());
   const gbpRate = useLiveGbpRate(settings?.gbpToInrRate);
 
   useEffect(() => {
@@ -153,6 +156,57 @@ export function KitchenPage() {
         extraComparisonItems.map((item) => deletePriceComparisonItem(uid, item.id)),
       ).catch((err) => {
         console.error("Failed to remove deleted kitchen items from price comparison:", err);
+      });
+    }
+
+    // Auto-categorize existing vegetables & fruits into separate "Vegetables" and "Fruits" categories
+    const kitchenToUpdate = kitchenItems.filter((k) => {
+      if (migratedCategoriesRef.current.has(`k:${k.id}`)) return false;
+      const shouldAutoDetect =
+        !k.category ||
+        k.category === "Groceries" ||
+        k.category === "Vegetables & Fruits";
+      if (!shouldAutoDetect) return false;
+      const detected = detectProduceCategory(k.name);
+      return Boolean(detected && detected !== k.category);
+    });
+
+    if (kitchenToUpdate.length > 0) {
+      for (const k of kitchenToUpdate) {
+        migratedCategoriesRef.current.add(`k:${k.id}`);
+      }
+      Promise.all(
+        kitchenToUpdate.map((k) => {
+          const detected = detectProduceCategory(k.name)!;
+          return updateKitchenItem(uid, k.id, { category: detected });
+        }),
+      ).catch((err) => {
+        console.error("Failed to auto-categorize kitchen items:", err);
+      });
+    }
+
+    const comparisonToUpdate = comparisonItems.filter((c) => {
+      if (migratedCategoriesRef.current.has(`c:${c.id}`)) return false;
+      const shouldAutoDetect =
+        !c.category ||
+        c.category === "Groceries" ||
+        c.category === "Vegetables & Fruits";
+      if (!shouldAutoDetect) return false;
+      const detected = detectProduceCategory(c.name);
+      return Boolean(detected && detected !== c.category);
+    });
+
+    if (comparisonToUpdate.length > 0) {
+      for (const c of comparisonToUpdate) {
+        migratedCategoriesRef.current.add(`c:${c.id}`);
+      }
+      Promise.all(
+        comparisonToUpdate.map((c) => {
+          const detected = detectProduceCategory(c.name)!;
+          return updatePriceComparisonItem(uid, c.id, { category: detected });
+        }),
+      ).catch((err) => {
+        console.error("Failed to auto-categorize price comparison items:", err);
       });
     }
   }, [uid, kitchenItems, comparisonItems, loadingKitchen, loadingComparison]);

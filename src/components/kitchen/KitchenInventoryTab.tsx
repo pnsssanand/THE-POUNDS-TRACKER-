@@ -6,6 +6,7 @@ import {
 } from "../../services/kitchenService";
 import {
   addShoppingItem,
+  detectProduceCategory,
   SHOPPING_CATEGORIES,
   SHOPPING_UNITS,
 } from "../../services/shoppingService";
@@ -175,11 +176,12 @@ export function KitchenInventoryTab({
     if (!quickName.trim()) return;
 
     const pct = Math.max(0, Math.min(100, Number(quickPercent) || 0));
+    const detectedCat = detectProduceCategory(quickName) || "Groceries";
     setIsQuickAdding(true);
     try {
       const payload = {
         name: quickName.trim(),
-        category: "Groceries",
+        category: detectedCat,
         quantity: 1,
         unit: "pcs",
         remainingPercent: pct,
@@ -666,7 +668,14 @@ export function KitchenInventoryTab({
                 required
                 placeholder="e.g. Basmati Rice, Milk, Turmeric"
                 value={name}
-                onChange={(e) => setName(e.target.value)}
+                onChange={(e) => {
+                  const val = e.target.value;
+                  setName(val);
+                  if (!editingId) {
+                    const detected = detectProduceCategory(val);
+                    if (detected) setCategory(detected);
+                  }
+                }}
               />
             </div>
 

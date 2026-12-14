@@ -7,6 +7,7 @@ import {
   addShoppingItem,
   updateShoppingItem,
   deleteShoppingItem,
+  detectProduceCategory,
   SHOPPING_CATEGORIES,
   SHOPPING_UNITS,
 } from "../services/shoppingService";
@@ -247,7 +248,11 @@ export function ShoppingPage() {
           savedMatch && savedMatch.quantity !== 1
             ? "pack"
             : quickSelectedMeta?.unit || savedMatch?.unit || "pcs",
-        category: quickSelectedMeta?.category || savedMatch?.category || "Groceries",
+        category:
+          quickSelectedMeta?.category ||
+          savedMatch?.category ||
+          detectProduceCategory(quickName) ||
+          "Groceries",
         notes: packInfo,
         isBought: false,
       });
