@@ -15,19 +15,23 @@ export type ExpenseInput = Omit<Expense, "id" | "createdAt" | "updatedAt">;
 export const EXPENSE_CATEGORIES = [
   "Indian Store",
   "Food",
-  "Groceries",
+  "Supermarkets",
+  "Chicken",
   "Transport",
   "Rent",
   "Bills",
   "Shopping",
   "Entertainment",
-  "Education",
-  "Travel",
-  "Family",
-  "Health",
   "Subscriptions",
   "Other",
 ] as const;
+
+export function normalizeExpenseCategory(category?: string): string {
+  if (!category) return "Other";
+  if (category === "Groceries") return "Supermarkets";
+  if (category === "Indian store") return "Indian Store";
+  return category;
+}
 
 export function subscribeExpenses(
   uid: string,

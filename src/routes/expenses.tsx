@@ -6,7 +6,8 @@ import {
   addExpense, 
   updateExpense,
   deleteExpense,
-  EXPENSE_CATEGORIES
+  EXPENSE_CATEGORIES,
+  normalizeExpenseCategory
 } from "../services/expenseService";
 import { getSettings, updateSettings, DEFAULT_SETTINGS } from "../services/userService";
 import type { Expense, ExpenseCategory, UserSettings, ShoppingExpenseItem } from "../types";
@@ -189,7 +190,8 @@ function ExpensesPage() {
     setAmount(expense.amount.toString());
     setCurrency("GBP");
     setDate(expense.date);
-    setCategory(expense.category);
+    const normalizedCat = normalizeExpenseCategory(expense.category);
+    setCategory((EXPENSE_CATEGORIES.includes(normalizedCat as any) ? normalizedCat : "Other") as ExpenseCategory);
     setPaymentMode(expense.paymentMode);
     setBankName(expense.bankName || "");
     setNotes(expense.notes || "");
@@ -315,10 +317,13 @@ function ExpensesPage() {
     ...expenses.map(e => e.date.slice(0, 7))
   ])).sort((a, b) => b.localeCompare(a));
 
+  const isAllMonths = selectedMonth === "all";
   const todayTotal = calculateDailyExpenses(expenses);
-  const selectedMonthTotal = calculateMonthlyExpenses(expenses, selectedMonth);
-  const previousMonthTotal = calculateMonthlyExpenses(expenses, previousMonthKey(selectedMonth));
   const absoluteTotal = calculateTotalExpenses(expenses);
+  const selectedMonthTotal = isAllMonths ? absoluteTotal : calculateMonthlyExpenses(expenses, selectedMonth);
+  const previousMonthTotal = isAllMonths
+    ? calculateMonthlyExpenses(expenses, previousMonthKey(monthKey()))
+    : calculateMonthlyExpenses(expenses, previousMonthKey(selectedMonth));
 
   const currentBankBalance = settings?.bankBalance ?? 0;
   const netBalance = currentBankBalance - selectedMonthTotal;
@@ -329,10 +334,11 @@ function ExpensesPage() {
 
   const filteredExpenses = expenses.filter(e => {
     const matchesSearch = e.purpose.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesCategory = categoryFilter === "all" || e.category === categoryFilter;
-    const matchesMonth = e.date.startsWith(selectedMonth);
+    const matchesCategory = categoryFilter === "all" || normalizeExpenseCategory(e.category) === categoryFilter;
+    const matchesMonth = isAllMonths || e.date.startsWith(selectedMonth);
     return matchesSearch && matchesCategory && matchesMonth;
   });
+  const filteredTotal = filteredExpenses.reduce((acc, e) => acc + e.amount, 0);
 
   return (
     <div className="p-4 md:p-8 max-w-7xl mx-auto space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
@@ -350,6 +356,7 @@ function ExpensesPage() {
               <SelectValue placeholder="Select Month" />
             </SelectTrigger>
             <SelectContent>
+              <SelectItem value="all">All Months</SelectItem>
               {availableMonths.map(m => (
                 <SelectItem key={m} value={m}>{m}</SelectItem>
               ))}
@@ -482,7 +489,9 @@ function ExpensesPage() {
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-5">
         <Card className="shadow-sm">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Month's Expenses (£)</CardTitle>
+            <CardTitle className="text-sm font-medium">
+              {isAllMonths ? "All Months Expenses (£)" : "Month's Expenses (£)"}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{formatMoney(selectedMonthTotal)}</div>
@@ -491,7 +500,9 @@ function ExpensesPage() {
         
         <Card className="shadow-sm">
           <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium">Month's Expenses (₹)</CardTitle>
+            <CardTitle className="text-sm font-medium">
+              {isAllMonths ? "All Months Expenses (₹)" : "Month's Expenses (₹)"}
+            </CardTitle>
           </CardHeader>
           <CardContent>
             <div className="text-2xl font-bold">{formatINR(selectedMonthTotal)}</div>
@@ -672,7 +683,21 @@ function ExpensesPage() {
       <Card className="shadow-sm">
         <CardHeader className="border-b border-zinc-100 dark:border-zinc-800 pb-4">
           <div className="flex flex-col sm:flex-row justify-between gap-4">
-            <CardTitle>Expense History</CardTitle>
+            <div className="flex flex-wrap items-center gap-3">
+              <CardTitle>Expense History</CardTitle>
+              {categoryFilter !== "all" && (
+                <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-800 text-xs font-semibold text-emerald-800 dark:text-emerald-300">
+                  <span>{categoryFilter} Total:</span>
+                  <span className="font-bold">{formatMoney(filteredTotal)}</span>
+                  <span className="text-emerald-600/80 dark:text-emerald-400/80">
+                    (≈ {formatINR(filteredTotal, gbpRate)})
+                  </span>
+                  <span className="text-zinc-500 dark:text-zinc-400 font-normal">
+                    · {filteredExpenses.length} {filteredExpenses.length === 1 ? "item" : "items"}
+                  </span>
+                </div>
+              )}
+            </div>
             <div className="flex gap-2">
               <div className="relative">
                 <Search className="absolute left-2.5 top-2.5 h-4 w-4 text-zinc-500" />
@@ -757,7 +782,7 @@ function ExpensesPage() {
                         </TableCell>
                         <TableCell>
                           <span className="inline-flex items-center rounded-full bg-zinc-100 dark:bg-zinc-800 px-2.5 py-0.5 text-xs font-medium text-zinc-800 dark:text-zinc-200">
-                            {expense.category}
+                            {normalizeExpenseCategory(expense.category)}
                           </span>
                         </TableCell>
                         <TableCell className="text-zinc-500 font-medium">
@@ -823,7 +848,7 @@ function ExpensesPage() {
             {(() => {
               const map = new Map<string, { amount: number; count: number }>();
               for (const exp of expenses) {
-                const cat = exp.category || "Other";
+                const cat = normalizeExpenseCategory(exp.category);
                 const cur = map.get(cat) || { amount: 0, count: 0 };
                 map.set(cat, { amount: cur.amount + exp.amount, count: cur.count + 1 });
               }

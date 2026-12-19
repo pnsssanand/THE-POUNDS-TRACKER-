@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { useState, useEffect, useMemo } from "react";
 import { useAuth } from "../contexts/AuthContext";
 import { getWorkSessions } from "../services/workService";
-import { getExpenses, EXPENSE_CATEGORIES } from "../services/expenseService";
+import { getExpenses, EXPENSE_CATEGORIES, normalizeExpenseCategory } from "../services/expenseService";
 import type { WorkSession, Expense } from "../types";
 import { formatMoney, formatINR, formatHours, monthKey, formatDateUK } from "../lib/format";
 import { 
@@ -55,16 +55,13 @@ const PIE_COLORS = [
 const CATEGORY_COLORS: Record<string, string> = {
   "Indian Store": "#f97316",
   "Food": "#10b981",
-  "Groceries": "#06b6d4",
+  "Supermarkets": "#06b6d4",
+  "Chicken": "#f59e0b",
   "Transport": "#3b82f6",
   "Rent": "#8b5cf6",
   "Bills": "#ec4899",
   "Shopping": "#eab308",
   "Entertainment": "#6366f1",
-  "Education": "#14b8a6",
-  "Travel": "#0ea5e9",
-  "Family": "#d946ef",
-  "Health": "#ef4444",
   "Subscriptions": "#a855f7",
   "Other": "#71717a",
 };
@@ -137,7 +134,7 @@ function ReportsPage() {
     
     // Group all expenses of current month by category
     monthExpenses.forEach(e => {
-      const cat = e.category || "Other";
+      const cat = normalizeExpenseCategory(e.category);
       const current = categoryMap.get(cat) || { amount: 0, count: 0 };
       categoryMap.set(cat, {
         amount: current.amount + e.amount,
@@ -757,7 +754,7 @@ function ReportsPage() {
         <DialogContent className="max-w-2xl max-h-[85vh] flex flex-col p-0 overflow-hidden">
           {selectedCategory && (() => {
             const catExpenses = monthExpenses
-              .filter((e) => (e.category || "Other") === selectedCategory)
+              .filter((e) => normalizeExpenseCategory(e.category) === selectedCategory)
               .sort((a, b) => b.date.localeCompare(a.date));
             const catTotal = catExpenses.reduce((acc, e) => acc + e.amount, 0);
 

@@ -51,16 +51,13 @@ export type ExpenseCategory =
   | "Indian Store"
   | "Indian store"
   | "Food"
-  | "Groceries"
+  | "Supermarkets"
+  | "Chicken"
   | "Transport"
   | "Rent"
   | "Bills"
   | "Shopping"
   | "Entertainment"
-  | "Education"
-  | "Travel"
-  | "Family"
-  | "Health"
   | "Subscriptions"
   | "Other";
 
