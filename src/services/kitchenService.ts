@@ -1,4 +1,4 @@
-import type { KitchenItem, PriceComparisonItem } from "@/types";
+import type { KitchenItem, KitchenScheduleEntry, MealVariety, PriceComparisonItem } from "@/types";
 import {
   createDocument,
   deleteDocument,
@@ -9,9 +9,13 @@ import {
 
 const KITCHEN_COLLECTION = "kitchenItems";
 const COMPARISON_COLLECTION = "priceComparisons";
+const MEAL_VARIETIES_COLLECTION = "mealVarieties";
+const KITCHEN_SCHEDULE_COLLECTION = "kitchenSchedule";
 
 export type KitchenItemInput = Omit<KitchenItem, "id" | "createdAt" | "updatedAt">;
 export type PriceComparisonInput = Omit<PriceComparisonItem, "id" | "createdAt" | "updatedAt">;
+export type MealVarietyInput = Omit<MealVariety, "id" | "createdAt" | "updatedAt">;
+export type KitchenScheduleInput = Omit<KitchenScheduleEntry, "id" | "createdAt" | "updatedAt">;
 
 // --- Kitchen Inventory ---
 
@@ -64,6 +68,55 @@ export const updatePriceComparisonItem = (
 
 export const deletePriceComparisonItem = (uid: string, id: string) =>
   deleteDocument(uid, COMPARISON_COLLECTION, id);
+
+// --- Meal Varieties (Breakfast, Lunch, Dinner, Snacks) ---
+
+export function subscribeMealVarieties(
+  uid: string,
+  onData: (rows: MealVariety[]) => void,
+  onError: (error: unknown) => void,
+): () => void {
+  return subscribeCollection<MealVariety>(uid, MEAL_VARIETIES_COLLECTION, onData, onError);
+}
+
+export const addMealVariety = (uid: string, input: MealVarietyInput) =>
+  createDocument(uid, MEAL_VARIETIES_COLLECTION, input);
+
+export const updateMealVariety = (
+  uid: string,
+  id: string,
+  input: Partial<MealVarietyInput>,
+) => updateDocument(uid, MEAL_VARIETIES_COLLECTION, id, input);
+
+export const deleteMealVariety = (uid: string, id: string) =>
+  deleteDocument(uid, MEAL_VARIETIES_COLLECTION, id);
+
+// --- Kitchen Schedule ---
+
+export function subscribeKitchenSchedule(
+  uid: string,
+  onData: (rows: KitchenScheduleEntry[]) => void,
+  onError: (error: unknown) => void,
+): () => void {
+  return subscribeCollection<KitchenScheduleEntry>(
+    uid,
+    KITCHEN_SCHEDULE_COLLECTION,
+    onData,
+    onError,
+  );
+}
+
+export const addKitchenScheduleEntry = (uid: string, input: KitchenScheduleInput) =>
+  createDocument(uid, KITCHEN_SCHEDULE_COLLECTION, input);
+
+export const updateKitchenScheduleEntry = (
+  uid: string,
+  id: string,
+  input: Partial<KitchenScheduleInput>,
+) => updateDocument(uid, KITCHEN_SCHEDULE_COLLECTION, id, input);
+
+export const deleteKitchenScheduleEntry = (uid: string, id: string) =>
+  deleteDocument(uid, KITCHEN_SCHEDULE_COLLECTION, id);
 
 // --- Helper calculations ---
 

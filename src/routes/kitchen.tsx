@@ -4,6 +4,8 @@ import { useAuth } from "../contexts/AuthContext";
 import {
   subscribeKitchenItems,
   subscribePriceComparisons,
+  subscribeMealVarieties,
+  subscribeKitchenSchedule,
   addPriceComparisonItem,
   deletePriceComparisonItem,
   updateKitchenItem,
@@ -15,14 +17,18 @@ import { setStoredGbpRate } from "../lib/format";
 import { useLiveGbpRate } from "../services/exchangeRateService";
 import type {
   KitchenItem,
+  KitchenScheduleEntry,
+  MealVariety,
   PriceComparisonItem,
   ShoppingItem,
   UserSettings,
 } from "../types";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "../components/ui/tabs";
-import { ChefHat, Package, Scale } from "lucide-react";
+import { ChefHat, Package, Scale, UtensilsCrossed, CalendarDays } from "lucide-react";
 import { KitchenInventoryTab } from "../components/kitchen/KitchenInventoryTab";
 import { PriceComparisonTab } from "../components/kitchen/PriceComparisonTab";
+import { MealVarietiesTab } from "../components/kitchen/MealVarietiesTab";
+import { KitchenScheduleTab } from "../components/kitchen/KitchenScheduleTab";
 
 export const Route = createFileRoute("/kitchen")({
   component: KitchenPage,
@@ -35,9 +41,13 @@ export function KitchenPage() {
   const [kitchenItems, setKitchenItems] = useState<KitchenItem[]>([]);
   const [shoppingItems, setShoppingItems] = useState<ShoppingItem[]>([]);
   const [comparisonItems, setComparisonItems] = useState<PriceComparisonItem[]>([]);
+  const [mealVarieties, setMealVarieties] = useState<MealVariety[]>([]);
+  const [kitchenSchedule, setKitchenSchedule] = useState<KitchenScheduleEntry[]>([]);
   const [settings, setSettings] = useState<UserSettings | null>(null);
   const [loadingKitchen, setLoadingKitchen] = useState(true);
   const [loadingComparison, setLoadingComparison] = useState(true);
+  const [loadingMeals, setLoadingMeals] = useState(true);
+  const [loadingSchedule, setLoadingSchedule] = useState(true);
   const syncedComparisonNamesRef = useRef<Set<string>>(new Set());
   const deletingComparisonIdsRef = useRef<Set<string>>(new Set());
   const migratedCategoriesRef = useRef<Set<string>>(new Set());
@@ -87,10 +97,36 @@ export function KitchenPage() {
       },
     );
 
+    const unsubMeals = subscribeMealVarieties(
+      uid,
+      (rows) => {
+        setMealVarieties(rows);
+        setLoadingMeals(false);
+      },
+      (err) => {
+        console.error("Failed to load meal varieties:", err);
+        setLoadingMeals(false);
+      },
+    );
+
+    const unsubSchedule = subscribeKitchenSchedule(
+      uid,
+      (rows) => {
+        setKitchenSchedule(rows);
+        setLoadingSchedule(false);
+      },
+      (err) => {
+        console.error("Failed to load kitchen schedule:", err);
+        setLoadingSchedule(false);
+      },
+    );
+
     return () => {
       unsubKitchen();
       unsubShopping();
       unsubComparison();
+      unsubMeals();
+      unsubSchedule();
     };
   }, [uid]);
 
@@ -237,9 +273,9 @@ export function KitchenPage() {
         </div>
       </div>
 
-      {/* Two Sub-sections */}
+      {/* Sub-sections */}
       <Tabs defaultValue="inventory" className="space-y-6">
-        <TabsList className="grid w-full sm:w-auto sm:inline-grid grid-cols-2 h-10">
+        <TabsList className="grid w-full sm:w-auto sm:inline-grid grid-cols-2 sm:grid-cols-4 h-auto sm:h-10 gap-1 p-1">
           <TabsTrigger value="inventory" className="flex items-center gap-2 text-xs sm:text-sm">
             <Package className="w-4 h-4" />
             <span>Kitchen Inventory</span>
@@ -252,6 +288,14 @@ export function KitchenPage() {
           <TabsTrigger value="comparison" className="flex items-center gap-2 text-xs sm:text-sm">
             <Scale className="w-4 h-4" />
             <span>UK vs India Prices</span>
+          </TabsTrigger>
+          <TabsTrigger value="meals" className="flex items-center gap-2 text-xs sm:text-sm">
+            <UtensilsCrossed className="w-4 h-4" />
+            <span>Meal Varieties</span>
+          </TabsTrigger>
+          <TabsTrigger value="schedule" className="flex items-center gap-2 text-xs sm:text-sm">
+            <CalendarDays className="w-4 h-4" />
+            <span>Kitchen Schedule</span>
           </TabsTrigger>
         </TabsList>
 
@@ -271,6 +315,23 @@ export function KitchenPage() {
             items={comparisonItems}
             gbpRate={gbpRate}
             loading={loadingComparison}
+          />
+        </TabsContent>
+
+        <TabsContent value="meals" className="mt-0">
+          <MealVarietiesTab
+            uid={uid}
+            mealVarieties={mealVarieties}
+            loading={loadingMeals}
+          />
+        </TabsContent>
+
+        <TabsContent value="schedule" className="mt-0">
+          <KitchenScheduleTab
+            uid={uid}
+            scheduleEntries={kitchenSchedule}
+            mealVarieties={mealVarieties}
+            loading={loadingSchedule}
           />
         </TabsContent>
       </Tabs>

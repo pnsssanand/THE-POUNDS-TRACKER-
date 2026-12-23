@@ -241,3 +241,40 @@ export interface PriceComparisonItem {
   updatedAt?: string | undefined;
 }
 
+export interface DailyHourLog {
+  id: string; // YYYY-MM-DD
+  date: string; // YYYY-MM-DD
+  sleptHours?: number | undefined; // Defaults to 7h/day when unset
+  kitchenHours?: number | undefined; // Defaults to 0h/day when unset
+  notes?: string | undefined;
+  createdAt?: string | undefined;
+  updatedAt?: string | undefined;
+}
+
+export type MealType = "breakfast" | "lunch" | "dinner" | "snacks";
+
+export interface MealVariety {
+  id: string;
+  name: string;
+  mealType: MealType;
+  imageUrl?: string | undefined;
+  prepTimeMinutes?: number | undefined;
+  ingredients?: string | undefined;
+  notes?: string | undefined;
+  createdAt?: string | undefined;
+  updatedAt?: string | undefined;
+}
+
+export interface KitchenScheduleEntry {
+  id: string;
+  date: string; // YYYY-MM-DD
+  time: string; // HH:mm
+  mealType: MealType;
+  dishName: string;
+  imageUrl?: string | undefined;
+  mealVarietyId?: string | undefined;
+  notes?: string | undefined;
+  createdAt?: string | undefined;
+  updatedAt?: string | undefined;
+}
+

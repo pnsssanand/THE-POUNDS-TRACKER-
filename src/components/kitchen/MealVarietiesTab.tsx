@@ -1,0 +1,873 @@
+import { useMemo, useRef, useState } from "react";
+import { toast } from "sonner";
+import {
+  UtensilsCrossed,
+  Coffee,
+  Sun,
+  Moon,
+  Cookie,
+  Plus,
+  Search,
+  Edit2,
+  Trash2,
+  Image as ImageIcon,
+  Upload,
+  Clock,
+  X,
+  CalendarPlus,
+} from "lucide-react";
+import type { MealType, MealVariety } from "@/types";
+import {
+  addKitchenScheduleEntry,
+  addMealVariety,
+  deleteMealVariety,
+  updateMealVariety,
+} from "@/services/kitchenService";
+import { todayISO } from "@/lib/format";
+import { uploadProfileImage } from "@/services/cloudinaryService";
+import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Label } from "@/components/ui/label";
+import { Badge } from "@/components/ui/badge";
+import { Textarea } from "@/components/ui/textarea";
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuItem,
+  ContextMenuLabel,
+  ContextMenuSeparator,
+  ContextMenuTrigger,
+} from "@/components/ui/context-menu";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { cn } from "@/lib/utils";
+
+interface MealVarietiesTabProps {
+  uid: string;
+  mealVarieties: MealVariety[];
+  loading: boolean;
+}
+
+const MEAL_TYPE_META: Record<
+  MealType,
+  { label: string; badgeClass: string; icon: typeof Coffee }
+> = {
+  breakfast: {
+    label: "Breakfast",
+    badgeClass:
+      "bg-amber-100 text-amber-800 border-amber-200 dark:bg-amber-950/60 dark:text-amber-300 dark:border-amber-800",
+    icon: Coffee,
+  },
+  lunch: {
+    label: "Lunch",
+    badgeClass:
+      "bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 dark:border-emerald-800",
+    icon: Sun,
+  },
+  dinner: {
+    label: "Dinner",
+    badgeClass:
+      "bg-indigo-100 text-indigo-800 border-indigo-200 dark:bg-indigo-950/60 dark:text-indigo-300 dark:border-indigo-800",
+    icon: Moon,
+  },
+  snacks: {
+    label: "Snacks",
+    badgeClass:
+      "bg-rose-100 text-rose-800 border-rose-200 dark:bg-rose-950/60 dark:text-rose-300 dark:border-rose-800",
+    icon: Cookie,
+  },
+};
+
+export function MealVarietiesTab({ uid, mealVarieties, loading }: MealVarietiesTabProps) {
+  const [filterType, setFilterType] = useState<"all" | MealType>("all");
+  const [searchTerm, setSearchTerm] = useState("");
+
+  // Quick Add state
+  const [quickName, setQuickName] = useState("");
+  const [quickMealType, setQuickMealType] = useState<MealType>("breakfast");
+  const [isQuickAdding, setIsQuickAdding] = useState(false);
+
+  // Add/Edit Dialog state
+  const [isDialogOpen, setIsDialogOpen] = useState(false);
+  const [editingItem, setEditingItem] = useState<MealVariety | null>(null);
+  const [name, setName] = useState("");
+  const [mealType, setMealType] = useState<MealType>("breakfast");
+  const [imageUrl, setImageUrl] = useState("");
+  const [prepTime, setPrepTime] = useState("");
+  const [ingredients, setIngredients] = useState("");
+  const [notes, setNotes] = useState("");
+  const [isSaving, setIsSaving] = useState(false);
+  const [isUploadingImg, setIsUploadingImg] = useState(false);
+  const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
+
+  // Add to Kitchen Schedule modal state
+  const [schedulingItem, setSchedulingItem] = useState<MealVariety | null>(null);
+  const [schedDate, setSchedDate] = useState<string>(() => todayISO());
+  const [schedTime, setSchedTime] = useState<string>("08:30");
+  const [schedMealType, setSchedMealType] = useState<MealType>("breakfast");
+  const [isScheduling, setIsScheduling] = useState(false);
+
+  const defaultTimeForMeal = (type: MealType): string => {
+    switch (type) {
+      case "breakfast":
+        return "08:30";
+      case "lunch":
+        return "13:00";
+      case "snacks":
+        return "17:00";
+      case "dinner":
+        return "20:00";
+    }
+  };
+
+  const openScheduleModal = (item: MealVariety) => {
+    setSchedulingItem(item);
+    setSchedDate(todayISO());
+    setSchedMealType(item.mealType);
+    setSchedTime(defaultTimeForMeal(item.mealType));
+  };
+
+  const handleQuickScheduleToday = async (item: MealVariety) => {
+    try {
+      await addKitchenScheduleEntry(uid, {
+        date: todayISO(),
+        time: defaultTimeForMeal(item.mealType),
+        mealType: item.mealType,
+        dishName: item.name,
+        imageUrl: item.imageUrl,
+        mealVarietyId: item.id,
+      });
+      toast.success(`Scheduled "${item.name}" for today (${MEAL_TYPE_META[item.mealType].label})`);
+    } catch (err) {
+      console.error("Failed to schedule meal:", err);
+      toast.error("Failed to add to Kitchen Schedule");
+    }
+  };
+
+  const handleConfirmSchedule = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!schedulingItem) return;
+    setIsScheduling(true);
+    try {
+      await addKitchenScheduleEntry(uid, {
+        date: schedDate,
+        time: schedTime || defaultTimeForMeal(schedMealType),
+        mealType: schedMealType,
+        dishName: schedulingItem.name,
+        imageUrl: schedulingItem.imageUrl,
+        mealVarietyId: schedulingItem.id,
+      });
+      toast.success(`Added "${schedulingItem.name}" to Kitchen Schedule`);
+      setSchedulingItem(null);
+    } catch (err) {
+      console.error("Failed to schedule meal:", err);
+      toast.error("Failed to add to Kitchen Schedule");
+    } finally {
+      setIsScheduling(false);
+    }
+  };
+
+  const counts = useMemo(() => {
+    let breakfast = 0;
+    let lunch = 0;
+    let dinner = 0;
+    let snacks = 0;
+    for (const m of mealVarieties) {
+      if (m.mealType === "breakfast") breakfast++;
+      else if (m.mealType === "lunch") lunch++;
+      else if (m.mealType === "dinner") dinner++;
+      else if (m.mealType === "snacks") snacks++;
+    }
+    return { total: mealVarieties.length, breakfast, lunch, dinner, snacks };
+  }, [mealVarieties]);
+
+  const filtered = useMemo(() => {
+    const q = searchTerm.trim().toLowerCase();
+    return mealVarieties.filter((m) => {
+      if (filterType !== "all" && m.mealType !== filterType) return false;
+      if (!q) return true;
+      return (
+        m.name.toLowerCase().includes(q) ||
+        (m.ingredients && m.ingredients.toLowerCase().includes(q)) ||
+        (m.notes && m.notes.toLowerCase().includes(q))
+      );
+    });
+  }, [mealVarieties, filterType, searchTerm]);
+
+  const handleQuickAdd = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = quickName.trim();
+    if (!trimmed) return;
+    setIsQuickAdding(true);
+    try {
+      await addMealVariety(uid, {
+        name: trimmed,
+        mealType: quickMealType,
+      });
+      setQuickName("");
+      toast.success(`Added "${trimmed}" to ${MEAL_TYPE_META[quickMealType].label}`);
+    } catch (err) {
+      console.error("Failed to add meal variety:", err);
+      toast.error("Failed to add meal variety");
+    } finally {
+      setIsQuickAdding(false);
+    }
+  };
+
+  const openAddDialog = () => {
+    setEditingItem(null);
+    setName("");
+    setMealType(filterType === "all" ? "breakfast" : filterType);
+    setImageUrl("");
+    setPrepTime("");
+    setIngredients("");
+    setNotes("");
+    setIsDialogOpen(true);
+  };
+
+  const openEditDialog = (item: MealVariety) => {
+    setEditingItem(item);
+    setName(item.name);
+    setMealType(item.mealType);
+    setImageUrl(item.imageUrl || "");
+    setPrepTime(item.prepTimeMinutes !== undefined ? String(item.prepTimeMinutes) : "");
+    setIngredients(item.ingredients || "");
+    setNotes(item.notes || "");
+    setIsDialogOpen(true);
+  };
+
+  const handleUploadImageFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    setIsUploadingImg(true);
+    try {
+      const res = await uploadProfileImage(file);
+      setImageUrl(res.secureUrl);
+      toast.success("Image uploaded!");
+    } catch (err) {
+      console.error("Image upload failed:", err);
+      toast.error(err instanceof Error ? err.message : "Failed to upload image");
+    } finally {
+      setIsUploadingImg(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
+  const handleSaveDialog = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmedName = name.trim();
+    if (!trimmedName) {
+      toast.error("Please enter a dish name");
+      return;
+    }
+
+    const parsedPrep = prepTime.trim() ? parseInt(prepTime, 10) : undefined;
+    const trimmedUrl = imageUrl.trim() || undefined;
+    const trimmedIngredients = ingredients.trim() || undefined;
+    const trimmedNotes = notes.trim() || undefined;
+
+    setIsSaving(true);
+    try {
+      if (editingItem) {
+        await updateMealVariety(uid, editingItem.id, {
+          name: trimmedName,
+          mealType,
+          imageUrl: trimmedUrl,
+          prepTimeMinutes:
+            parsedPrep !== undefined && !isNaN(parsedPrep) && parsedPrep >= 0
+              ? parsedPrep
+              : undefined,
+          ingredients: trimmedIngredients,
+          notes: trimmedNotes,
+        });
+        toast.success(`Updated "${trimmedName}"`);
+      } else {
+        await addMealVariety(uid, {
+          name: trimmedName,
+          mealType,
+          imageUrl: trimmedUrl,
+          prepTimeMinutes:
+            parsedPrep !== undefined && !isNaN(parsedPrep) && parsedPrep >= 0
+              ? parsedPrep
+              : undefined,
+          ingredients: trimmedIngredients,
+          notes: trimmedNotes,
+        });
+        toast.success(`Added "${trimmedName}"`);
+      }
+      setIsDialogOpen(false);
+    } catch (err) {
+      console.error("Failed to save meal variety:", err);
+      toast.error("Failed to save meal variety");
+    } finally {
+      setIsSaving(false);
+    }
+  };
+
+  const handleDelete = async (item: MealVariety) => {
+    try {
+      await deleteMealVariety(uid, item.id);
+      toast.success(`Deleted "${item.name}"`);
+    } catch (err) {
+      console.error("Failed to delete meal variety:", err);
+      toast.error("Failed to delete meal variety");
+    }
+  };
+
+  return (
+    <div className="space-y-6">
+      {/* KPI Summary Cards */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-4">
+        <Card className="border-l-4 border-l-emerald-500 shadow-xs">
+          <CardContent className="p-4 flex items-center justify-between">
+            <div>
+              <p className="text-xs font-medium text-zinc-500">Total Varieties</p>
+              <p className="text-2xl font-bold mt-1">{counts.total}</p>
+              <p className="text-[11px] text-zinc-400 mt-0.5">All saved dishes</p>
+            </div>
+            <UtensilsCrossed className="w-5 h-5 text-emerald-500" />
+          </CardContent>
+        </Card>
+
+        <Card className="border-l-4 border-l-amber-500 shadow-xs">
+          <CardContent className="p-4 flex items-center justify-between">
+            <div>
+              <p className="text-xs font-medium text-zinc-500">Breakfast</p>
+              <p className="text-2xl font-bold mt-1 text-amber-600 dark:text-amber-400">
+                {counts.breakfast}
+              </p>
+              <p className="text-[11px] text-zinc-400 mt-0.5">Morning varieties</p>
+            </div>
+            <Coffee className="w-5 h-5 text-amber-500" />
+          </CardContent>
+        </Card>
+
+        <Card className="border-l-4 border-l-teal-500 shadow-xs">
+          <CardContent className="p-4 flex items-center justify-between">
+            <div>
+              <p className="text-xs font-medium text-zinc-500">Lunch</p>
+              <p className="text-2xl font-bold mt-1 text-teal-600 dark:text-teal-400">
+                {counts.lunch}
+              </p>
+              <p className="text-[11px] text-zinc-400 mt-0.5">Midday varieties</p>
+            </div>
+            <Sun className="w-5 h-5 text-teal-500" />
+          </CardContent>
+        </Card>
+
+        <Card className="border-l-4 border-l-indigo-500 shadow-xs">
+          <CardContent className="p-4 flex items-center justify-between">
+            <div>
+              <p className="text-xs font-medium text-zinc-500">Dinner</p>
+              <p className="text-2xl font-bold mt-1 text-indigo-600 dark:text-indigo-400">
+                {counts.dinner}
+              </p>
+              <p className="text-[11px] text-zinc-400 mt-0.5">Evening varieties</p>
+            </div>
+            <Moon className="w-5 h-5 text-indigo-500" />
+          </CardContent>
+        </Card>
+
+        <Card className="border-l-4 border-l-rose-500 shadow-xs col-span-2 sm:col-span-1">
+          <CardContent className="p-4 flex items-center justify-between">
+            <div>
+              <p className="text-xs font-medium text-zinc-500">Snacks</p>
+              <p className="text-2xl font-bold mt-1 text-rose-600 dark:text-rose-400">
+                {counts.snacks}
+              </p>
+              <p className="text-[11px] text-zinc-400 mt-0.5">Light bites</p>
+            </div>
+            <Cookie className="w-5 h-5 text-rose-500" />
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* Quick Add Bar */}
+      <Card className="shadow-xs">
+        <CardContent className="p-4">
+          <form onSubmit={handleQuickAdd} className="flex flex-col sm:flex-row gap-2.5">
+            <Input
+              placeholder="Quick add dish (e.g. Masala Dosa, Poha, Chicken Biryani, Dal Tadka)..."
+              value={quickName}
+              onChange={(e) => setQuickName(e.target.value)}
+              className="flex-1 h-10 text-sm"
+            />
+            <Select value={quickMealType} onValueChange={(v) => setQuickMealType(v as MealType)}>
+              <SelectTrigger className="w-full sm:w-36 h-10 text-xs font-medium">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                <SelectItem value="breakfast">Breakfast</SelectItem>
+                <SelectItem value="lunch">Lunch</SelectItem>
+                <SelectItem value="dinner">Dinner</SelectItem>
+                <SelectItem value="snacks">Snacks</SelectItem>
+              </SelectContent>
+            </Select>
+            <Button
+              type="submit"
+              disabled={isQuickAdding || !quickName.trim()}
+              className="h-10 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold shrink-0"
+            >
+              <Plus className="w-4 h-4 mr-1" />
+              Quick Add
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={openAddDialog}
+              className="h-10 text-xs font-semibold border-emerald-300 dark:border-emerald-800 text-emerald-700 dark:text-emerald-300 shrink-0"
+            >
+              <Plus className="w-4 h-4 mr-1" />
+              Add With Image
+            </Button>
+          </form>
+        </CardContent>
+      </Card>
+
+      {/* Filter Pills + Search */}
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex flex-wrap items-center gap-2">
+          {(
+            [
+              { id: "all", label: `All (${counts.total})` },
+              { id: "breakfast", label: `Breakfast (${counts.breakfast})` },
+              { id: "lunch", label: `Lunch (${counts.lunch})` },
+              { id: "dinner", label: `Dinner (${counts.dinner})` },
+              { id: "snacks", label: `Snacks (${counts.snacks})` },
+            ] as const
+          ).map((pill) => (
+            <Button
+              key={pill.id}
+              type="button"
+              size="sm"
+              variant={filterType === pill.id ? "default" : "outline"}
+              onClick={() => setFilterType(pill.id)}
+              className={cn(
+                "h-8 rounded-full text-xs font-medium",
+                filterType === pill.id &&
+                  "bg-emerald-700 hover:bg-emerald-800 text-white border-emerald-700",
+              )}
+            >
+              {pill.label}
+            </Button>
+          ))}
+        </div>
+
+        <div className="relative w-full sm:w-64">
+          <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-400" />
+          <Input
+            placeholder="Search dishes or ingredients..."
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            className="pl-8 h-9 text-xs"
+          />
+        </div>
+      </div>
+
+      {/* Meal Varieties Grid */}
+      {loading ? (
+        <div className="text-center py-14 text-sm text-zinc-500 animate-pulse">
+          Loading meal varieties...
+        </div>
+      ) : filtered.length === 0 ? (
+        <div className="text-center py-14 px-4 rounded-2xl border border-dashed border-zinc-200 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-900/40 space-y-2">
+          <UtensilsCrossed className="w-8 h-8 text-zinc-400 mx-auto" />
+          <p className="text-sm font-semibold text-zinc-700 dark:text-zinc-300">
+            No meal varieties found
+          </p>
+          <p className="text-xs text-zinc-500">
+            Add your favorite breakfast, lunch, and dinner dishes above, and attach image URLs anytime!
+          </p>
+        </div>
+      ) : (
+        <div className="space-y-3">
+          <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
+            Tip: Right-click any dish card to add it to your Kitchen Schedule.
+          </p>
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
+          {filtered.map((item) => {
+            const meta = MEAL_TYPE_META[item.mealType] || MEAL_TYPE_META.breakfast;
+            const MealIcon = meta.icon;
+            const hasValidImage = Boolean(item.imageUrl && !brokenImages[item.id]);
+
+            return (
+              <ContextMenu key={item.id}>
+                <ContextMenuTrigger asChild>
+                  <Card className="overflow-hidden flex flex-col shadow-xs hover:shadow-md transition-shadow cursor-context-menu">
+                {/* Dish Image Preview */}
+                <div className="relative h-40 w-full bg-zinc-100 dark:bg-zinc-900 flex items-center justify-center overflow-hidden border-b border-zinc-200/70 dark:border-zinc-800">
+                  {hasValidImage ? (
+                    <img
+                      src={item.imageUrl}
+                      alt={item.name}
+                      className="w-full h-full object-cover"
+                      onError={() =>
+                        setBrokenImages((prev) => ({ ...prev, [item.id]: true }))
+                      }
+                    />
+                  ) : (
+                    <div className="flex flex-col items-center justify-center text-zinc-400 gap-1.5">
+                      <ImageIcon className="w-8 h-8 opacity-40" />
+                      <span className="text-[11px]">No image yet — click Edit to add URL</span>
+                    </div>
+                  )}
+
+                  <Badge
+                    variant="outline"
+                    className={cn(
+                      "absolute top-2.5 left-2.5 text-[11px] font-semibold gap-1 shadow-xs",
+                      meta.badgeClass,
+                    )}
+                  >
+                    <MealIcon className="w-3 h-3" />
+                    {meta.label}
+                  </Badge>
+
+                  {item.prepTimeMinutes !== undefined && item.prepTimeMinutes > 0 && (
+                    <Badge
+                      variant="secondary"
+                      className="absolute top-2.5 right-2.5 text-[11px] font-medium gap-1 bg-black/70 text-white border-0"
+                    >
+                      <Clock className="w-3 h-3" />
+                      {item.prepTimeMinutes}m
+                    </Badge>
+                  )}
+                </div>
+
+                {/* Dish Details */}
+                <CardContent className="p-4 flex-1 flex flex-col justify-between gap-3">
+                  <div className="space-y-1.5">
+                    <div className="flex items-start justify-between gap-2">
+                      <h3 className="font-bold text-base text-zinc-900 dark:text-zinc-100 leading-snug">
+                        {item.name}
+                      </h3>
+                      <div className="flex items-center gap-1 shrink-0">
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          className="h-7 w-7 text-emerald-600 hover:text-emerald-700 hover:bg-emerald-50 dark:hover:bg-emerald-950/40"
+                          onClick={() => openScheduleModal(item)}
+                          title="Add to Kitchen Schedule"
+                        >
+                          <CalendarPlus className="w-3.5 h-3.5" />
+                        </Button>
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          className="h-7 w-7 text-blue-600 hover:text-blue-700 hover:bg-blue-50 dark:hover:bg-blue-950/40"
+                          onClick={() => openEditDialog(item)}
+                          title="Edit dish & image URL"
+                        >
+                          <Edit2 className="w-3.5 h-3.5" />
+                        </Button>
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          className="h-7 w-7 text-red-500 hover:text-red-600 hover:bg-red-50 dark:hover:bg-red-950/40"
+                          onClick={() => handleDelete(item)}
+                          title="Delete dish"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </Button>
+                      </div>
+                    </div>
+
+                    {item.ingredients && (
+                      <p className="text-xs text-zinc-600 dark:text-zinc-300 line-clamp-2">
+                        <span className="font-semibold">Ingredients:</span> {item.ingredients}
+                      </p>
+                    )}
+
+                    {item.notes && (
+                      <p className="text-xs text-zinc-500 dark:text-zinc-400 italic line-clamp-2">
+                        {item.notes}
+                      </p>
+                    )}
+                  </div>
+                </CardContent>
+                  </Card>
+                </ContextMenuTrigger>
+                <ContextMenuContent className="w-56">
+                  <ContextMenuLabel className="truncate">{item.name}</ContextMenuLabel>
+                  <ContextMenuSeparator />
+                  <ContextMenuItem onClick={() => openScheduleModal(item)}>
+                    <CalendarPlus className="w-4 h-4 mr-2 text-emerald-600" />
+                    Add to Kitchen Schedule...
+                  </ContextMenuItem>
+                  <ContextMenuItem onClick={() => handleQuickScheduleToday(item)}>
+                    <Clock className="w-4 h-4 mr-2 text-amber-600" />
+                    Quick Schedule for Today
+                  </ContextMenuItem>
+                  <ContextMenuSeparator />
+                  <ContextMenuItem onClick={() => openEditDialog(item)}>
+                    <Edit2 className="w-4 h-4 mr-2 text-blue-600" />
+                    Edit Dish &amp; Image URL
+                  </ContextMenuItem>
+                  <ContextMenuItem
+                    onClick={() => handleDelete(item)}
+                    className="text-red-600 focus:text-red-600"
+                  >
+                    <Trash2 className="w-4 h-4 mr-2" />
+                    Delete Dish
+                  </ContextMenuItem>
+                </ContextMenuContent>
+              </ContextMenu>
+            );
+          })}
+          </div>
+        </div>
+      )}
+
+      {/* Add / Edit Meal Variety Dialog */}
+      <Dialog open={isDialogOpen} onOpenChange={setIsDialogOpen}>
+        <DialogContent className="sm:max-w-[500px] max-h-[92vh] overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>
+              {editingItem ? `Edit "${editingItem.name}"` : "Add Meal Variety"}
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Save a breakfast, lunch, dinner, or snack variety and attach an image URL or upload an image.
+            </DialogDescription>
+          </DialogHeader>
+
+          <form onSubmit={handleSaveDialog} className="space-y-4 py-2">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium">Dish Name *</Label>
+                <Input
+                  placeholder="e.g. Masala Dosa"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  required
+                />
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium">Meal Type *</Label>
+                <Select value={mealType} onValueChange={(v) => setMealType(v as MealType)}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="breakfast">Breakfast</SelectItem>
+                    <SelectItem value="lunch">Lunch</SelectItem>
+                    <SelectItem value="dinner">Dinner</SelectItem>
+                    <SelectItem value="snacks">Snacks</SelectItem>
+                  </SelectContent>
+                </Select>
+              </div>
+            </div>
+
+            {/* Image URL + File Upload */}
+            <div className="space-y-2">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-medium">Image URL</Label>
+                <div className="flex items-center gap-2">
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept="image/*"
+                    className="hidden"
+                    onChange={handleUploadImageFile}
+                  />
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    disabled={isUploadingImg}
+                    onClick={() => fileInputRef.current?.click()}
+                    className="h-7 px-2.5 text-[11px]"
+                  >
+                    <Upload className="w-3 h-3 mr-1" />
+                    {isUploadingImg ? "Uploading..." : "Upload Image"}
+                  </Button>
+                </div>
+              </div>
+
+              <div className="relative">
+                <Input
+                  placeholder="https://example.com/dish-photo.jpg"
+                  value={imageUrl}
+                  onChange={(e) => setImageUrl(e.target.value)}
+                  className="pr-8 text-xs"
+                />
+                {imageUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setImageUrl("")}
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 text-zinc-400 hover:text-zinc-700"
+                    title="Clear image URL"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              {imageUrl.trim() && (
+                <div className="h-36 w-full rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900">
+                  <img
+                    src={imageUrl.trim()}
+                    alt="Preview"
+                    className="w-full h-full object-cover"
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-medium">Prep Time (minutes, optional)</Label>
+              <Input
+                type="number"
+                min="0"
+                max="600"
+                placeholder="e.g. 25"
+                value={prepTime}
+                onChange={(e) => setPrepTime(e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-medium">Key Ingredients (optional)</Label>
+              <Input
+                placeholder="e.g. Rice batter, potatoes, onion, mustard seeds"
+                value={ingredients}
+                onChange={(e) => setIngredients(e.target.value)}
+              />
+            </div>
+
+            <div className="space-y-1.5">
+              <Label className="text-xs font-medium">Notes / Recipe Tip (optional)</Label>
+              <Textarea
+                rows={2}
+                placeholder="Any cooking notes or variations..."
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+              />
+            </div>
+
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsDialogOpen(false)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={isSaving || isUploadingImg}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white"
+              >
+                {isSaving ? "Saving..." : editingItem ? "Save Changes" : "Add Variety"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Add to Kitchen Schedule Modal */}
+      <Dialog
+        open={Boolean(schedulingItem)}
+        onOpenChange={(o) => !o && setSchedulingItem(null)}
+      >
+        <DialogContent className="sm:max-w-[420px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <CalendarPlus className="w-4 h-4 text-emerald-600" />
+              Add to Kitchen Schedule
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Schedule <strong>{schedulingItem?.name}</strong> for a specific date, time, and meal.
+            </DialogDescription>
+          </DialogHeader>
+          <form onSubmit={handleConfirmSchedule} className="space-y-4 py-2">
+            {schedulingItem?.imageUrl && (
+              <div className="h-28 w-full rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-800">
+                <img
+                  src={schedulingItem.imageUrl}
+                  alt={schedulingItem.name}
+                  className="w-full h-full object-cover"
+                />
+              </div>
+            )}
+            <div className="grid grid-cols-2 gap-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium">Date *</Label>
+                <Input
+                  type="date"
+                  value={schedDate}
+                  onChange={(e) => e.target.value && setSchedDate(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label className="text-xs font-medium">Time *</Label>
+                <Input
+                  type="time"
+                  value={schedTime}
+                  onChange={(e) => setSchedTime(e.target.value)}
+                  required
+                />
+              </div>
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-medium">Meal Type *</Label>
+              <Select
+                value={schedMealType}
+                onValueChange={(v) => {
+                  const mt = v as MealType;
+                  setSchedMealType(mt);
+                  setSchedTime(defaultTimeForMeal(mt));
+                }}
+              >
+                <SelectTrigger>
+                  <SelectValue />
+                </SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="breakfast">Breakfast</SelectItem>
+                  <SelectItem value="lunch">Lunch</SelectItem>
+                  <SelectItem value="dinner">Dinner</SelectItem>
+                  <SelectItem value="snacks">Snacks</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setSchedulingItem(null)}
+              >
+                Cancel
+              </Button>
+              <Button
+                type="submit"
+                disabled={isScheduling}
+                className="bg-emerald-600 hover:bg-emerald-700 text-white"
+              >
+                {isScheduling ? "Scheduling..." : "Add to Schedule"}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

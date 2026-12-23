@@ -61,6 +61,8 @@ import { WeeklyPlannerModal } from "../components/todos/WeeklyPlannerModal";
 import { AvailabilitySummary } from "../components/todos/AvailabilitySummary";
 import { CompleteTaskDialog } from "../components/todos/CompleteTaskDialog";
 import { ViewCompletedTaskDialog } from "../components/todos/ViewCompletedTaskDialog";
+import { HoursTrackingTab } from "../components/todos/HoursTrackingTab";
+import { TimeValueQuoteBanner } from "../components/todos/TimeValueQuoteBanner";
 
 export const Route = createFileRoute("/todos")({
   component: TodoListPage,
@@ -101,7 +103,7 @@ function TodoListPage() {
   const [sortBy, setSortBy] = useState<"dueDate" | "priority" | "title">("dueDate");
 
   // Active tab state
-  const [activeTab, setActiveTab] = useState<"scheduled" | "completed">("scheduled");
+  const [activeTab, setActiveTab] = useState<"scheduled" | "completed" | "hours">("scheduled");
 
   // Inline Quick Add state
   const [quickTitle, setQuickTitle] = useState("");
@@ -608,6 +610,9 @@ function TodoListPage() {
         </div>
       </div>
 
+      {/* Live Time-Value Quote Banner (updates every minute) */}
+      <TimeValueQuoteBanner />
+
       {/* 4. Availability Summary */}
       <AvailabilitySummary
         availability={availability}
@@ -774,14 +779,14 @@ function TodoListPage() {
         </CardContent>
       </Card>
 
-      {/* Main Tabs (Scheduled vs Completed) */}
+      {/* Main Tabs (Scheduled vs Completed vs Hours) */}
       <Tabs
         value={activeTab}
-        onValueChange={(v) => setActiveTab(v as "scheduled" | "completed")}
+        onValueChange={(v) => setActiveTab(v as "scheduled" | "completed" | "hours")}
         className="w-full space-y-6"
       >
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-          <TabsList className="grid w-full sm:w-80 grid-cols-2 h-11 p-1 bg-zinc-100 dark:bg-zinc-800">
+          <TabsList className="grid w-full sm:w-[420px] grid-cols-3 h-11 p-1 bg-zinc-100 dark:bg-zinc-800">
             <TabsTrigger value="scheduled" className="flex items-center gap-2 font-medium">
               <Clock className="w-4 h-4" />
               <span>Scheduled</span>
@@ -796,9 +801,14 @@ function TodoListPage() {
                 {completedTasks.length}
               </span>
             </TabsTrigger>
+            <TabsTrigger value="hours" className="flex items-center gap-2 font-medium">
+              <Clock className="w-4 h-4" />
+              <span>Hours</span>
+            </TabsTrigger>
           </TabsList>
 
           {/* Search, Filter & Sort Controls */}
+          {activeTab !== "hours" && (
           <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             <div className="relative flex-1 sm:w-48">
               <Search className="absolute left-2.5 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-zinc-400" />
@@ -848,6 +858,7 @@ function TodoListPage() {
               </SelectContent>
             </Select>
           </div>
+          )}
         </div>
 
         {/* Tab 1: Scheduled Tasks Content */}
@@ -1115,6 +1126,19 @@ function TodoListPage() {
               ))}
             </div>
           )}
+        </TabsContent>
+
+        {/* Tab 3: Hours Tracking Content */}
+        <TabsContent value="hours" className="mt-0">
+          <HoursTrackingTab
+            uid={uid}
+            tasks={tasks}
+            userCreatedAt={
+              user?.metadata?.creationTime
+                ? new Date(user.metadata.creationTime).toISOString()
+                : undefined
+            }
+          />
         </TabsContent>
       </Tabs>
 
