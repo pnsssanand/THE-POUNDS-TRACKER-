@@ -246,6 +246,7 @@ export interface DailyHourLog {
   date: string; // YYYY-MM-DD
   sleptHours?: number | undefined; // Defaults to 7h/day when unset
   kitchenHours?: number | undefined; // Defaults to 0h/day when unset
+  gymHours?: number | undefined; // Defaults to 0h/day when unset
   notes?: string | undefined;
   createdAt?: string | undefined;
   updatedAt?: string | undefined;

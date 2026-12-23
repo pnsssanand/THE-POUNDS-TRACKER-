@@ -28,6 +28,7 @@ export function subscribeDailyHours(
           date: data.date || d.id,
           sleptHours: typeof data.sleptHours === "number" ? data.sleptHours : undefined,
           kitchenHours: typeof data.kitchenHours === "number" ? data.kitchenHours : undefined,
+          gymHours: typeof data.gymHours === "number" ? data.gymHours : undefined,
           notes: data.notes,
         } as DailyHourLog;
       });
@@ -43,6 +44,7 @@ export async function saveDailyHourLog(
   input: {
     sleptHours?: number;
     kitchenHours?: number;
+    gymHours?: number;
     notes?: string;
   },
 ): Promise<void> {
@@ -57,6 +59,9 @@ export async function saveDailyHourLog(
   if (input.kitchenHours !== undefined && Number.isFinite(input.kitchenHours)) {
     payload["kitchenHours"] = Math.max(0, Math.min(24, Math.round(input.kitchenHours * 100) / 100));
   }
+  if (input.gymHours !== undefined && Number.isFinite(input.gymHours)) {
+    payload["gymHours"] = Math.max(0, Math.min(24, Math.round(input.gymHours * 100) / 100));
+  }
   if (input.notes !== undefined) {
     payload["notes"] = input.notes.trim() || null;
   }
@@ -70,6 +75,7 @@ export interface DailyHoursBreakdownRow {
   sleptHours: number;
   hasCustomSleep: boolean;
   kitchenHours: number;
+  gymHours: number;
   valuableHours: number;
   completedTaskCount: number;
   workHours: number;
@@ -84,6 +90,7 @@ export interface HoursReportSummary {
   dayCount: number;
   sleptHours: number;
   kitchenHours: number;
+  gymHours: number;
   valuableHours: number;
   workHours: number;
   totalTrackedHours: number;
@@ -270,6 +277,7 @@ export function buildHoursReport(params: {
 
   let totalSlept = 0;
   let totalKitchen = 0;
+  let totalGym = 0;
   let totalValuable = 0;
   let totalWork = 0;
   let totalCompletedTasks = 0;
@@ -280,14 +288,16 @@ export function buildHoursReport(params: {
     const hasCustomSleep = log?.sleptHours !== undefined;
     const sleptHours = roundHours(hasCustomSleep ? log!.sleptHours! : DEFAULT_SLEEP_HOURS_PER_DAY);
     const kitchenHours = roundHours(log?.kitchenHours ?? 0);
+    const gymHours = roundHours(log?.gymHours ?? 0);
     const valInfo = valuableByDate.get(date) || { hours: 0, count: 0 };
     const workInfo = workByDate.get(date) || { hours: 0, count: 0 };
     const valuableHours = roundHours(valInfo.hours);
     const workHours = roundHours(workInfo.hours);
-    const totalTrackedHours = roundHours(sleptHours + kitchenHours + valuableHours + workHours);
+    const totalTrackedHours = roundHours(sleptHours + kitchenHours + gymHours + valuableHours + workHours);
 
     totalSlept += sleptHours;
     totalKitchen += kitchenHours;
+    totalGym += gymHours;
     totalValuable += valuableHours;
     totalWork += workHours;
     totalCompletedTasks += valInfo.count;
@@ -298,6 +308,7 @@ export function buildHoursReport(params: {
       sleptHours,
       hasCustomSleep,
       kitchenHours,
+      gymHours,
       valuableHours,
       completedTaskCount: valInfo.count,
       workHours,
@@ -316,9 +327,10 @@ export function buildHoursReport(params: {
     dayCount: dates.length,
     sleptHours: roundHours(totalSlept),
     kitchenHours: roundHours(totalKitchen),
+    gymHours: roundHours(totalGym),
     valuableHours: roundHours(totalValuable),
     workHours: roundHours(totalWork),
-    totalTrackedHours: roundHours(totalSlept + totalKitchen + totalValuable + totalWork),
+    totalTrackedHours: roundHours(totalSlept + totalKitchen + totalGym + totalValuable + totalWork),
     completedTaskCount: totalCompletedTasks,
     workSessionCount: totalWorkSessions,
     dailyRows,

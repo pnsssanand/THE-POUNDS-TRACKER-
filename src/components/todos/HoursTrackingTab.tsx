@@ -22,6 +22,7 @@ import {
   Save,
   Edit2,
   CheckCircle2,
+  Dumbbell,
 } from "lucide-react";
 import type { DailyHourLog, TodoTask, WorkSession } from "@/types";
 import {
@@ -116,12 +117,14 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
   const [logDate, setLogDate] = useState<string>(todayGMT);
   const [sleptInput, setSleptInput] = useState<string>(String(DEFAULT_SLEEP_HOURS_PER_DAY));
   const [kitchenInput, setKitchenInput] = useState<string>("0");
+  const [gymInput, setGymInput] = useState<string>("0");
   const [isSavingLog, setIsSavingLog] = useState(false);
 
   // Row edit dialog state
   const [editingRow, setEditingRow] = useState<DailyHoursBreakdownRow | null>(null);
   const [editSleep, setEditSleep] = useState<string>("7");
   const [editKitchen, setEditKitchen] = useState<string>("0");
+  const [editGym, setEditGym] = useState<string>("0");
   const [isSavingEdit, setIsSavingEdit] = useState(false);
 
   useEffect(() => {
@@ -176,6 +179,9 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
     );
     setKitchenInput(
       existing?.kitchenHours !== undefined ? String(existing.kitchenHours) : "0",
+    );
+    setGymInput(
+      existing?.gymHours !== undefined ? String(existing.gymHours) : "0",
     );
   }, [logDate, dailyLogs]);
 
@@ -233,6 +239,7 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
     if (!uid) return;
     const slept = parseFloat(sleptInput);
     const kitchen = parseFloat(kitchenInput);
+    const gym = parseFloat(gymInput);
     if (isNaN(slept) || slept < 0 || slept > 24) {
       toast.error("Slept hours must be between 0 and 24");
       return;
@@ -241,11 +248,16 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
       toast.error("Kitchen hours must be between 0 and 24");
       return;
     }
+    if (isNaN(gym) || gym < 0 || gym > 24) {
+      toast.error("Gym hours must be between 0 and 24");
+      return;
+    }
     setIsSavingLog(true);
     try {
       await saveDailyHourLog(uid, logDate, {
         sleptHours: slept,
         kitchenHours: kitchen,
+        gymHours: gym,
       });
       toast.success(`Saved hours for ${formatDateUK(logDate)}`);
     } catch (err) {
@@ -260,12 +272,14 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
     setEditingRow(row);
     setEditSleep(String(row.sleptHours));
     setEditKitchen(String(row.kitchenHours));
+    setEditGym(String(row.gymHours));
   };
 
   const handleSaveEditRow = async () => {
     if (!uid || !editingRow) return;
     const slept = parseFloat(editSleep);
     const kitchen = parseFloat(editKitchen);
+    const gym = parseFloat(editGym);
     if (isNaN(slept) || slept < 0 || slept > 24) {
       toast.error("Slept hours must be between 0 and 24");
       return;
@@ -274,11 +288,16 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
       toast.error("Kitchen hours must be between 0 and 24");
       return;
     }
+    if (isNaN(gym) || gym < 0 || gym > 24) {
+      toast.error("Gym hours must be between 0 and 24");
+      return;
+    }
     setIsSavingEdit(true);
     try {
       await saveDailyHourLog(uid, editingRow.date, {
         sleptHours: slept,
         kitchenHours: kitchen,
+        gymHours: gym,
       });
       toast.success(`Updated hours for ${formatDateUK(editingRow.date)}`);
       setEditingRow(null);
@@ -298,6 +317,7 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
       dateLabel: formatShortDate(r.date),
       Slept: r.sleptHours,
       Kitchen: r.kitchenHours,
+      Gym: r.gymHours,
       Valuable: r.valuableHours,
       Work: r.workHours,
     }));
@@ -327,6 +347,8 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
   const avgSleep = report.dayCount > 0 ? Math.round((report.sleptHours / report.dayCount) * 10) / 10 : 7;
   const avgKitchen =
     report.dayCount > 0 ? Math.round((report.kitchenHours / report.dayCount) * 10) / 10 : 0;
+  const avgGym =
+    report.dayCount > 0 ? Math.round((report.gymHours / report.dayCount) * 10) / 10 : 0;
 
   const isLoading = loadingLogs || loadingWork;
 
@@ -417,8 +439,8 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
         </div>
       </div>
 
-      {/* 4 Category Summary KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      {/* 5 Category Summary KPI Cards */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         {/* 1. Slept Hours */}
         <Card className="border-indigo-200/80 dark:border-indigo-900/60 bg-gradient-to-br from-indigo-50/60 to-white dark:from-indigo-950/20 dark:to-zinc-950">
           <CardContent className="p-4 space-y-2">
@@ -500,14 +522,34 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
             </p>
           </CardContent>
         </Card>
+
+        {/* 5. Gym Hours */}
+        <Card className="border-rose-200/80 dark:border-rose-900/60 bg-gradient-to-br from-rose-50/60 to-white dark:from-rose-950/20 dark:to-zinc-950">
+          <CardContent className="p-4 space-y-2">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wide text-rose-700 dark:text-rose-300">
+                Gym Hours
+              </span>
+              <div className="w-8 h-8 rounded-lg bg-rose-100 dark:bg-rose-950 flex items-center justify-center text-rose-600 dark:text-rose-400">
+                <Dumbbell className="w-4 h-4" />
+              </div>
+            </div>
+            <div className="text-2xl font-extrabold text-zinc-900 dark:text-zinc-100">
+              {isLoading ? "…" : formatHours(report.gymHours)}
+            </div>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              Logged daily • Avg {avgGym}h/day
+            </p>
+          </CardContent>
+        </Card>
       </div>
 
-      {/* Quick Log / Edit Slept & Kitchen Hours */}
+      {/* Quick Log / Edit Slept, Kitchen & Gym Hours */}
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-base font-bold flex items-center gap-2">
             <Clock className="w-4 h-4 text-emerald-600" />
-            Log Daily Sleep & Kitchen Hours
+            Log Daily Sleep, Kitchen &amp; Gym Hours
           </CardTitle>
           <CardDescription className="text-xs">
             Slept hours default to 7h per day automatically. Valuable hours (completed tasks) and
@@ -517,7 +559,7 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
         <CardContent>
           <form
             onSubmit={handleSaveQuickLog}
-            className="grid grid-cols-1 sm:grid-cols-4 gap-3 items-end"
+            className="grid grid-cols-1 sm:grid-cols-5 gap-3 items-end"
           >
             <div className="space-y-1.5">
               <Label className="text-xs font-medium">Date</Label>
@@ -549,6 +591,18 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
                 max="24"
                 value={kitchenInput}
                 onChange={(e) => setKitchenInput(e.target.value)}
+                className="h-9 text-xs"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-medium">Gym Hours</Label>
+              <Input
+                type="number"
+                step="0.25"
+                min="0"
+                max="24"
+                value={gymInput}
+                onChange={(e) => setGymInput(e.target.value)}
                 className="h-9 text-xs"
               />
             </div>
@@ -601,6 +655,7 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
                 <Legend wrapperStyle={{ fontSize: 12 }} />
                 <Bar dataKey="Slept" stackId="a" fill="#6366f1" />
                 <Bar dataKey="Kitchen" stackId="a" fill="#f59e0b" />
+                <Bar dataKey="Gym" stackId="a" fill="#f43f5e" />
                 <Bar dataKey="Valuable" stackId="a" fill="#10b981" />
                 <Bar dataKey="Work" stackId="a" fill="#3b82f6" />
               </BarChart>
@@ -699,6 +754,7 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
                     <TableHead>Date</TableHead>
                     <TableHead>Slept</TableHead>
                     <TableHead>Kitchen</TableHead>
+                    <TableHead>Gym</TableHead>
                     <TableHead>Valuable (Tasks)</TableHead>
                     <TableHead>Work</TableHead>
                     <TableHead>Total Tracked</TableHead>
@@ -726,6 +782,9 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
                       </TableCell>
                       <TableCell className="text-xs font-semibold text-amber-600 dark:text-amber-400">
                         {formatHours(row.kitchenHours)}
+                      </TableCell>
+                      <TableCell className="text-xs font-semibold text-rose-600 dark:text-rose-400">
+                        {formatHours(row.gymHours)}
                       </TableCell>
                       <TableCell className="text-xs">
                         <span className="font-semibold text-emerald-600 dark:text-emerald-400">
@@ -803,6 +862,17 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
                 max="24"
                 value={editKitchen}
                 onChange={(e) => setEditKitchen(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-medium">Gym Hours</Label>
+              <Input
+                type="number"
+                step="0.25"
+                min="0"
+                max="24"
+                value={editGym}
+                onChange={(e) => setEditGym(e.target.value)}
               />
             </div>
           </div>
