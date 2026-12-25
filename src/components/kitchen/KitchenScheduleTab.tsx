@@ -243,6 +243,7 @@ export function KitchenScheduleTab({
   const filteredEntries = useMemo(() => {
     return scheduleEntries
       .filter((entry) => {
+        if (entry.date < todayGMT) return false;
         if (mealFilter !== "all" && entry.mealType !== mealFilter) return false;
         if (rangeMode !== "all") {
           if (rangeStart && entry.date < rangeStart) return false;
@@ -254,7 +255,7 @@ export function KitchenScheduleTab({
         if (a.date !== b.date) return a.date.localeCompare(b.date);
         return (a.time || "").localeCompare(b.time || "");
       });
-  }, [scheduleEntries, mealFilter, rangeMode, rangeStart, rangeEnd]);
+  }, [scheduleEntries, mealFilter, rangeMode, rangeStart, rangeEnd, todayGMT]);
 
   // Group by date
   const groupedByDate = useMemo(() => {

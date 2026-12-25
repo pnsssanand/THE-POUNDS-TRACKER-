@@ -18,6 +18,8 @@ import {
   Sparkles,
   Crop,
   RotateCcw,
+  Copy,
+  ClipboardPaste,
 } from "lucide-react";
 import type { MealType, MealVariety } from "@/types";
 import {
@@ -128,6 +130,67 @@ export function MealVarietiesTab({ uid, mealVarieties, loading }: MealVarietiesT
   const [schedTime, setSchedTime] = useState<string>("08:30");
   const [schedMealType, setSchedMealType] = useState<MealType>("breakfast");
   const [isScheduling, setIsScheduling] = useState(false);
+
+  // Copy & Paste to meal types state
+  const [copiedItem, setCopiedItem] = useState<MealVariety | null>(null);
+  const [copyDialogItem, setCopyDialogItem] = useState<MealVariety | null>(null);
+  const [copyTargets, setCopyTargets] = useState<MealType[]>([]);
+  const [isCopying, setIsCopying] = useState(false);
+
+  const hasDishInMealType = (dishName: string, type: MealType): boolean => {
+    const normalized = dishName.trim().toLowerCase();
+    return mealVarieties.some(
+      (m) => m.mealType === type && m.name.trim().toLowerCase() === normalized,
+    );
+  };
+
+  const openCopyDialog = (item: MealVariety) => {
+    setCopyDialogItem(item);
+    const mainTypes: MealType[] = ["breakfast", "lunch", "dinner"];
+    const missingMain = mainTypes.filter((t) => !hasDishInMealType(item.name, t));
+    setCopyTargets(missingMain);
+  };
+
+  const copyItemToTypes = async (item: MealVariety, targetTypes: MealType[]) => {
+    const uniqueTargets = Array.from(new Set(targetTypes));
+    const toCreate = uniqueTargets.filter((t) => !hasDishInMealType(item.name, t));
+    const skippedCount = uniqueTargets.length - toCreate.length;
+
+    if (toCreate.length === 0) {
+      toast.info(`"${item.name}" already exists in the selected meal type(s).`);
+      return;
+    }
+
+    setIsCopying(true);
+    try {
+      await Promise.all(
+        toCreate.map((targetType) =>
+          addMealVariety(uid, {
+            name: item.name,
+            mealType: targetType,
+            imageUrl: item.imageUrl,
+            imageZoom: item.imageZoom,
+            imagePosX: item.imagePosX,
+            imagePosY: item.imagePosY,
+            imageEnhanced: item.imageEnhanced,
+            prepTimeMinutes: item.prepTimeMinutes,
+            ingredients: item.ingredients,
+            notes: item.notes,
+          }),
+        ),
+      );
+      const labels = toCreate.map((t) => MEAL_TYPE_META[t].label).join(", ");
+      toast.success(
+        `Copied "${item.name}" to ${labels}${skippedCount > 0 ? ` (${skippedCount} already existed)` : ""}`,
+      );
+      setCopyDialogItem(null);
+    } catch (err) {
+      console.error("Failed to copy meal variety:", err);
+      toast.error("Failed to copy dish to selected meal types");
+    } finally {
+      setIsCopying(false);
+    }
+  };
 
   const defaultTimeForMeal = (type: MealType): string => {
     switch (type) {
@@ -603,8 +666,57 @@ export function MealVarietiesTab({ uid, mealVarieties, loading }: MealVarietiesT
         </div>
       ) : (
         <div className="space-y-3">
+          {copiedItem && (
+            <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800">
+              <div className="flex items-center gap-2 text-xs min-w-0">
+                <ClipboardPaste className="w-4 h-4 text-emerald-600 shrink-0" />
+                <span className="truncate">
+                  Copied <strong>{copiedItem.name}</strong> — paste into:
+                </span>
+              </div>
+              <div className="flex flex-wrap items-center gap-1.5">
+                {(["breakfast", "lunch", "dinner", "snacks"] as MealType[]).map((t) => {
+                  const exists = hasDishInMealType(copiedItem.name, t);
+                  return (
+                    <Button
+                      key={t}
+                      type="button"
+                      size="sm"
+                      variant={exists ? "secondary" : "outline"}
+                      disabled={isCopying || exists}
+                      onClick={() => copyItemToTypes(copiedItem, [t])}
+                      className="h-7 px-2.5 text-[11px]"
+                    >
+                      {MEAL_TYPE_META[t].label}
+                      {exists ? " ✓" : ""}
+                    </Button>
+                  );
+                })}
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={isCopying}
+                  onClick={() => copyItemToTypes(copiedItem, ["breakfast", "lunch", "dinner"])}
+                  className="h-7 px-2.5 text-[11px] bg-emerald-600 hover:bg-emerald-700 text-white"
+                >
+                  All 3 (B/L/D)
+                </Button>
+                <Button
+                  type="button"
+                  size="icon"
+                  variant="ghost"
+                  onClick={() => setCopiedItem(null)}
+                  className="h-7 w-7 text-zinc-500"
+                  title="Clear copied item"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </Button>
+              </div>
+            </div>
+          )}
+
           <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
-            Tip: Right-click any dish card to add it to your Kitchen Schedule.
+            Tip: Right-click any dish card to schedule it or copy &amp; paste it into Breakfast, Lunch, Dinner, or Snacks.
           </p>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {filtered.map((item) => {
@@ -695,6 +807,16 @@ export function MealVarietiesTab({ uid, mealVarieties, loading }: MealVarietiesT
                           type="button"
                           size="icon"
                           variant="ghost"
+                          className="h-7 w-7 text-violet-600 hover:text-violet-700 hover:bg-violet-50 dark:hover:bg-violet-950/40"
+                          onClick={() => openCopyDialog(item)}
+                          title="Copy & paste to other meal types"
+                        >
+                          <Copy className="w-3.5 h-3.5" />
+                        </Button>
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
                           className="h-7 w-7 text-amber-600 hover:text-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950/40"
                           onClick={() => openEditDialog(item)}
                           title="Crop & enhance image"
@@ -749,6 +871,13 @@ export function MealVarietiesTab({ uid, mealVarieties, loading }: MealVarietiesT
                   <ContextMenuItem onClick={() => handleQuickScheduleToday(item)}>
                     <Clock className="w-4 h-4 mr-2 text-amber-600" />
                     Quick Schedule for Today
+                  </ContextMenuItem>
+                  <ContextMenuSeparator />
+                  <ContextMenuItem
+                    onClick={() => copyItemToTypes(item, ["breakfast", "lunch", "dinner"])}
+                  >
+                    <Copy className="w-4 h-4 mr-2 text-violet-600" />
+                    Copy to B / L / D
                   </ContextMenuItem>
                   <ContextMenuSeparator />
                   <ContextMenuItem onClick={() => openEditDialog(item)}>
@@ -1093,6 +1222,102 @@ export function MealVarietiesTab({ uid, mealVarieties, loading }: MealVarietiesT
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* Copy & Paste Dish to Meal Types Dialog */}
+      <Dialog
+        open={Boolean(copyDialogItem)}
+        onOpenChange={(o) => !o && setCopyDialogItem(null)}
+      >
+        <DialogContent className="sm:max-w-[420px]">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Copy className="w-4 h-4 text-violet-600" />
+              Copy &amp; Paste Dish
+            </DialogTitle>
+            <DialogDescription className="text-xs">
+              Duplicate <strong>{copyDialogItem?.name}</strong> (with its image, crop, and details) into other meal types.
+            </DialogDescription>
+          </DialogHeader>
+
+          {copyDialogItem && (
+            <div className="space-y-4 py-2">
+              <div className="flex items-center justify-between">
+                <span className="text-xs font-medium text-zinc-600 dark:text-zinc-300">
+                  Select meal types to paste into:
+                </span>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  className="h-7 px-2 text-[11px]"
+                  onClick={() => {
+                    const main: MealType[] = ["breakfast", "lunch", "dinner"];
+                    setCopyTargets(main.filter((t) => !hasDishInMealType(copyDialogItem.name, t)));
+                  }}
+                >
+                  Select All 3 (B/L/D)
+                </Button>
+              </div>
+
+              <div className="grid grid-cols-2 gap-2">
+                {(["breakfast", "lunch", "dinner", "snacks"] as MealType[]).map((t) => {
+                  const meta = MEAL_TYPE_META[t];
+                  const Icon = meta.icon;
+                  const exists = hasDishInMealType(copyDialogItem.name, t);
+                  const checked = copyTargets.includes(t);
+
+                  return (
+                    <button
+                      key={t}
+                      type="button"
+                      disabled={exists}
+                      onClick={() =>
+                        setCopyTargets((prev) =>
+                          prev.includes(t) ? prev.filter((x) => x !== t) : [...prev, t],
+                        )
+                      }
+                      className={cn(
+                        "flex items-center gap-2 p-2.5 rounded-xl border text-left text-xs font-medium transition-colors",
+                        exists
+                          ? "opacity-50 cursor-not-allowed bg-zinc-50 dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800"
+                          : checked
+                            ? "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-500 text-emerald-800 dark:text-emerald-200"
+                            : "bg-white dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-900",
+                      )}
+                    >
+                      <Icon className="w-4 h-4 shrink-0" />
+                      <div className="flex-1 min-w-0">
+                        <div>{meta.label}</div>
+                        {exists && (
+                          <div className="text-[10px] text-zinc-400">Already added</div>
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          <DialogFooter>
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setCopyDialogItem(null)}
+            >
+              Cancel
+            </Button>
+            <Button
+              type="button"
+              disabled={isCopying || !copyDialogItem || copyTargets.length === 0}
+              onClick={() => copyDialogItem && copyItemToTypes(copyDialogItem, copyTargets)}
+              className="bg-emerald-600 hover:bg-emerald-700 text-white"
+            >
+              {isCopying ? "Copying..." : `Paste to ${copyTargets.length} Type${copyTargets.length === 1 ? "" : "s"}`}
+            </Button>
+          </DialogFooter>
         </DialogContent>
       </Dialog>
     </div>
