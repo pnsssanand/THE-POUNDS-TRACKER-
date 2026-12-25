@@ -8,7 +8,8 @@ import {
 } from "firebase/firestore";
 import { getDb } from "./firebase";
 import type { DailyHourLog, TodoTask, WorkSession } from "@/types";
-import { calculateSlotHours, getGMTDateParts, getUKWeekDays } from "./availabilityService";
+import { calculateSlotHours, getGMTDateParts, getUKWeekDays, timeToMinutes } from "./availabilityService";
+import { analyzeDailyRoutineWithShifts } from "./dailyRoutineService";
 
 const COLLECTION = "dailyHours";
 export const DEFAULT_SLEEP_HOURS_PER_DAY = 7;
@@ -253,7 +254,7 @@ export function buildHoursReport(params: {
     trackingStartDate = DEFAULT_HOURS_START_DATE,
   } = params;
 
-  const { dateISO: todayGMT, hour: nowHour, minute: nowMinute } = getGMTDateParts(new Date());
+  const { dateISO: todayGMT, minutesFromMidnight: nowMinutes } = getGMTDateParts(new Date());
   const effectiveFloor = trackingStartDate || DEFAULT_HOURS_START_DATE;
 
   let startDate = todayGMT;
@@ -339,14 +340,33 @@ export function buildHoursReport(params: {
     const totalTrackedHours = roundHours(sleptHours + kitchenHours + gymHours + valuableHours + workHours);
     const untrackedHours = roundHours(Math.max(0, 24 - totalTrackedHours));
 
-    const isDayEnded = date < todayGMT || (date === todayGMT && nowHour === 23 && nowMinute >= 59);
+    // Calculate wasted hours from elapsed/gone Focus Hours (derived from daily routine minus shifts & meal recovery)
+    const routineAnalysis = analyzeDailyRoutineWithShifts(date, workSessions);
+    let elapsedFocusHours = 0;
+    if (date < todayGMT) {
+      elapsedFocusHours = routineAnalysis.remainingFocusHours;
+    } else if (date === todayGMT) {
+      for (const slot of routineAnalysis.remainingFocusSlots) {
+        const s = timeToMinutes(slot.start);
+        const e = slot.end === "24:00" ? 1440 : timeToMinutes(slot.end);
+        if (nowMinutes >= e) {
+          elapsedFocusHours += (e - s) / 60;
+        } else if (nowMinutes > s) {
+          elapsedFocusHours += (nowMinutes - s) / 60;
+        }
+      }
+      elapsedFocusHours = roundHours(elapsedFocusHours);
+    }
+
+    const autoWastedHours = roundHours(Math.max(0, elapsedFocusHours - valuableHours));
+    const remainingUpcomingFocus = roundHours(
+      Math.max(0, routineAnalysis.remainingFocusHours - elapsedFocusHours),
+    );
+
     const hasCustomWasted = log?.wastedHours !== undefined;
-    const wastedHours = hasCustomWasted
-      ? roundHours(log!.wastedHours!)
-      : isDayEnded
-        ? untrackedHours
-        : 0;
-    const pendingUntrackedHours = !hasCustomWasted && !isDayEnded ? untrackedHours : 0;
+    const wastedHours = hasCustomWasted ? roundHours(log!.wastedHours!) : autoWastedHours;
+    const pendingUntrackedHours =
+      !hasCustomWasted && date === todayGMT ? remainingUpcomingFocus : 0;
 
     totalSlept += sleptHours;
     totalKitchen += kitchenHours;

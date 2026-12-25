@@ -24,7 +24,12 @@ import {
   DEFAULT_WEEKLY_AVAILABILITY,
   formatTime12h,
 } from "../services/availabilityService";
-import type { TodoTask, TaskPriority, WeeklyAvailability } from "../types";
+import type { TodoTask, TaskPriority, WeeklyAvailability, WorkSession } from "../types";
+import { subscribeWorkSessions } from "../services/workService";
+import {
+  analyzeDailyRoutineWithShifts,
+  deriveWeeklyAvailabilityFromShifts,
+} from "../services/dailyRoutineService";
 import { formatDateUK, todayISO } from "../lib/format";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "../components/ui/card";
 import { Button } from "../components/ui/button";
@@ -63,6 +68,7 @@ import { CompleteTaskDialog } from "../components/todos/CompleteTaskDialog";
 import { ViewCompletedTaskDialog } from "../components/todos/ViewCompletedTaskDialog";
 import { HoursTrackingTab } from "../components/todos/HoursTrackingTab";
 import { TimeValueQuoteBanner } from "../components/todos/TimeValueQuoteBanner";
+import { DailyRoutinePlannerCard } from "../components/todos/DailyRoutinePlannerCard";
 
 export const Route = createFileRoute("/todos")({
   component: TodoListPage,
@@ -73,6 +79,7 @@ function TodoListPage() {
   const uid = user?.uid;
 
   const [tasks, setTasks] = useState<TodoTask[]>([]);
+  const [workSessions, setWorkSessions] = useState<WorkSession[]>([]);
   const [loading, setLoading] = useState(true);
 
   // Weekly availability state
@@ -109,6 +116,7 @@ function TodoListPage() {
   // Inline Quick Add state
   const [quickTitle, setQuickTitle] = useState("");
   const [quickDate, setQuickDate] = useState(todayISO());
+  const [quickSlot, setQuickSlot] = useState<string>("none");
   const [quickPriority, setQuickPriority] = useState<TaskPriority>("medium");
   const [quickCategory, setQuickCategory] = useState("General");
   const [isQuickAdding, setIsQuickAdding] = useState(false);
@@ -176,6 +184,29 @@ function TodoListPage() {
     );
     return () => unsubscribe();
   }, [uid]);
+
+  // Firestore work sessions subscription (live syncs Daily Routine & Weekly Availability)
+  useEffect(() => {
+    if (!uid) return;
+    const unsubscribe = subscribeWorkSessions(
+      uid,
+      (rows) => setWorkSessions(rows),
+      (err) => console.error("Failed to load work sessions:", err),
+    );
+    return () => unsubscribe();
+  }, [uid]);
+
+  // Weekly availability derived live from Work shifts + Daily Routine (minus meal/kitchen recovery)
+  const effectiveAvailability = useMemo(
+    () => deriveWeeklyAvailabilityFromShifts(workSessions),
+    [workSessions],
+  );
+
+  // Available focus slots for the Quick Add selected date (up to 3 routine focus blocks, adjusted for shifts & meals)
+  const quickDateFocusSlots = useMemo(
+    () => analyzeDailyRoutineWithShifts(quickDate, workSessions).remainingFocusSlots,
+    [quickDate, workSessions],
+  );
 
   // Firestore weekly availability subscription
   useEffect(() => {
@@ -349,15 +380,28 @@ function TodoListPage() {
 
     setIsQuickAdding(true);
     try {
+      const chosenSlot =
+        quickSlot !== "none"
+          ? quickDateFocusSlots.find((s) => `${s.start}-${s.end}` === quickSlot)
+          : undefined;
       await addTask(uid, {
         title: quickTitle.trim(),
         dueDate: quickDate,
+        dueTime: chosenSlot?.start,
+        startTime: chosenSlot?.start,
+        endTime: chosenSlot?.end === "24:00" ? "23:59" : chosenSlot?.end,
+        timeSlotLabel: chosenSlot ? `${chosenSlot.label} (${chosenSlot.hours}h)` : undefined,
         priority: quickPriority,
         category: quickCategory,
         status: "scheduled",
       });
       setQuickTitle("");
-      toast.success(`Task "${quickTitle.trim()}" added!`);
+      setQuickSlot("none");
+      toast.success(
+        chosenSlot
+          ? `Task "${quickTitle.trim()}" scheduled in ${chosenSlot.label}!`
+          : `Task "${quickTitle.trim()}" added!`,
+      );
     } catch (err) {
       console.error("Failed to quick add task:", err);
       toast.error("Failed to add task");
@@ -614,6 +658,9 @@ function TodoListPage() {
       {/* Live Time-Value Quote Banner (updates every minute) */}
       <TimeValueQuoteBanner />
 
+      {/* Daily Routine & Focus Plan (shows shift & meal recovery impact on 10 focused hours) */}
+      <DailyRoutinePlannerCard workSessions={workSessions} />
+
       {/* Main Tabs (Hours primary & default, plus Scheduled & Completed) */}
       <Tabs
         value={activeTab}
@@ -717,9 +764,35 @@ function TodoListPage() {
                     <Input
                       type="date"
                       value={quickDate}
-                      onChange={(e) => setQuickDate(e.target.value)}
+                      onChange={(e) => {
+                        setQuickDate(e.target.value);
+                        setQuickSlot("none");
+                      }}
                       className="w-36 h-10 bg-white dark:bg-zinc-900 text-xs shrink-0"
                     />
+
+                    <Select value={quickSlot} onValueChange={setQuickSlot}>
+                      <SelectTrigger className="w-44 h-10 bg-white dark:bg-zinc-900 text-xs shrink-0">
+                        <SelectValue placeholder="Select Slot" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="none">No specific slot</SelectItem>
+                        {quickDateFocusSlots.length === 0 ? (
+                          <SelectItem value="full" disabled>
+                            No focus slots left
+                          </SelectItem>
+                        ) : (
+                          quickDateFocusSlots.map((slot, idx) => (
+                            <SelectItem
+                              key={`${slot.start}-${slot.end}-${idx}`}
+                              value={`${slot.start}-${slot.end}`}
+                            >
+                              {slot.label} ({slot.hours}h)
+                            </SelectItem>
+                          ))
+                        )}
+                      </SelectContent>
+                    </Select>
 
                     <Select value={quickPriority} onValueChange={(v: TaskPriority) => setQuickPriority(v)}>
                       <SelectTrigger className="w-28 h-10 bg-white dark:bg-zinc-900 text-xs shrink-0">
@@ -758,47 +831,88 @@ function TodoListPage() {
               </CardContent>
             </Card>
 
-            {/* Compact Task Metrics + Collapsible Weekly Availability Toggle */}
-            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 text-xs">
-              <div className="flex flex-wrap items-center gap-4">
-                <span>
-                  <strong className="text-emerald-600">{scheduledTasks.length}</strong> Scheduled
-                </span>
-                <span>
-                  <strong className="text-amber-600">{todayTasks.length}</strong> Due Today
-                  {overdueTasks.length > 0 && (
-                    <span className="text-red-600 font-semibold ml-1">
-                      ({overdueTasks.length} overdue)
-                    </span>
-                  )}
-                </span>
-                <span>
-                  <strong className="text-blue-600">
-                    {calculateDayAvailableHours(
-                      availability[getDayOfWeekFromDate(getGMTDateParts().dateISO)] || [],
-                    )}h
-                  </strong>{" "}
-                  Available Today
-                </span>
-                <span>
-                  <strong className="text-indigo-600">{completedTasks.length}</strong> Completed ({completionRate}%)
-                </span>
+            {/* Simple Weekly Focus Strip (Derived live from Work shifts) */}
+            <div className="space-y-2.5 p-3.5 rounded-xl bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+                <div className="flex flex-wrap items-center gap-3">
+                  <span className="font-semibold text-zinc-700 dark:text-zinc-200">
+                    This Week&apos;s Focus Availability (from Work shifts)
+                  </span>
+                  <span className="text-zinc-500">
+                    <strong className="text-emerald-600">{scheduledTasks.length}</strong> Scheduled ·{" "}
+                    <strong className="text-amber-600">{todayTasks.length}</strong> Due Today
+                    {overdueTasks.length > 0 && (
+                      <span className="text-red-600 font-semibold"> ({overdueTasks.length} overdue)</span>
+                    )}
+                    {" · "}
+                    <strong className="text-indigo-600">{completedTasks.length}</strong> Done ({completionRate}%)
+                  </span>
+                </div>
+                <div className="flex items-center gap-1.5">
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setIsPlannerOpen(true)}
+                    className="h-7 px-2.5 text-xs"
+                  >
+                    <CalendarDays className="w-3.5 h-3.5 mr-1" />
+                    Weekly Planner
+                  </Button>
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="ghost"
+                    onClick={() => setShowAvailabilityPanel((v) => !v)}
+                    className="h-7 px-2 text-xs text-zinc-500"
+                  >
+                    <Settings2 className="w-3.5 h-3.5 mr-1" />
+                    {showAvailabilityPanel ? "Hide Details" : "Details"}
+                  </Button>
+                </div>
               </div>
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                onClick={() => setShowAvailabilityPanel((v) => !v)}
-                className="h-7 px-2.5 text-xs"
-              >
-                <Settings2 className="w-3.5 h-3.5 mr-1.5" />
-                {showAvailabilityPanel ? "Hide Weekly Availability" : "Show Weekly Availability"}
-              </Button>
+
+              <div className="grid grid-cols-7 gap-1.5">
+                {currentWeekInfo.days.map((day) => {
+                  const dayAnalysis = analyzeDailyRoutineWithShifts(day.dateStr, workSessions);
+                  const hasDayShift = dayAnalysis.todayShifts.length > 0;
+                  return (
+                    <button
+                      key={day.dateStr}
+                      type="button"
+                      onClick={() => setQuickDate(day.dateStr)}
+                      title={`${day.dayName} ${day.formattedDate}: ${dayAnalysis.remainingFocusHours}h focus left${hasDayShift ? ` (${dayAnalysis.todayShifts.length} shift)` : " (No shift)"}`}
+                      className={cn(
+                        "p-2 rounded-lg border text-center transition-colors",
+                        day.isToday
+                          ? "bg-emerald-50 dark:bg-emerald-950/40 border-emerald-400 dark:border-emerald-700"
+                          : quickDate === day.dateStr
+                            ? "bg-white dark:bg-zinc-950 border-zinc-400 dark:border-zinc-600"
+                            : "bg-white/80 dark:bg-zinc-950/60 border-zinc-200 dark:border-zinc-800 hover:border-emerald-300",
+                      )}
+                    >
+                      <div className="text-[10px] font-semibold text-zinc-500">
+                        {day.dayName.slice(0, 3)}
+                      </div>
+                      <div
+                        className={cn(
+                          "text-xs font-bold mt-0.5",
+                          hasDayShift
+                            ? "text-amber-600 dark:text-amber-400"
+                            : "text-emerald-600 dark:text-emerald-400",
+                        )}
+                      >
+                        {dayAnalysis.remainingFocusHours}h
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
             </div>
 
-            {(showAvailabilityPanel || activeTab === "scheduled") && (
+            {showAvailabilityPanel && (
               <AvailabilitySummary
-                availability={availability}
+                availability={effectiveAvailability}
                 tasks={tasks}
                 onOpenAvailability={() => setIsAvailabilityOpen(true)}
                 onOpenPlanner={() => setIsPlannerOpen(true)}
@@ -1164,11 +1278,11 @@ function TodoListPage() {
         </div>
       )}
 
-      {/* 2. Schedule Task Modal (Enforces availability, prevents conflicts) */}
+      {/* 2. Schedule Task Modal (Uses live shift-derived availability) */}
       <ScheduleTaskModal
         open={isScheduleOpen}
         onOpenChange={setIsScheduleOpen}
-        availability={availability}
+        availability={effectiveAvailability}
         allTasks={tasks}
         editingTask={editingTask}
         defaultDate={schedulePreset?.date}
@@ -1177,11 +1291,11 @@ function TodoListPage() {
         onSave={handleSaveScheduledTask}
       />
 
-      {/* 3. Weekly Planner Modal */}
+      {/* 3. Weekly Planner Modal (Uses live shift-derived availability) */}
       <WeeklyPlannerModal
         open={isPlannerOpen}
         onOpenChange={setIsPlannerOpen}
-        availability={availability}
+        availability={effectiveAvailability}
         tasks={tasks}
         onScheduleSlot={(date, startTime, endTime) => {
           handleOpenScheduleNew(date, startTime, endTime);

@@ -118,6 +118,13 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
   const [period, setPeriod] = useState<HoursReportPeriod>("day");
   const [selectedDate, setSelectedDate] = useState<string>(todayGMT);
   const [selectedMonth, setSelectedMonth] = useState<string>(currentMonthGMT);
+  const [clockTick, setClockTick] = useState<number>(0);
+
+  // Re-evaluate elapsed focus wasted hours every minute
+  useEffect(() => {
+    const id = setInterval(() => setClockTick((t) => t + 1), 60000);
+    return () => clearInterval(id);
+  }, []);
 
   // Quick-log state
   const [logDate, setLogDate] = useState<string>(todayGMT);
@@ -215,7 +222,7 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
         trackingStartDate,
         userCreatedAt,
       }),
-    [period, selectedDate, selectedMonth, dailyLogs, tasks, workSessions, trackingStartDate, userCreatedAt],
+    [period, selectedDate, selectedMonth, dailyLogs, tasks, workSessions, trackingStartDate, userCreatedAt, clockTick],
   );
 
   const periodLabel = useMemo(() => {
@@ -621,8 +628,8 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
             </div>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
               {report.pendingUntrackedHours > 0
-                ? `+${formatHours(report.pendingUntrackedHours)} untracked moves at EOD`
-                : `Avg ${avgWasted}h/day • EOD untracked`}
+                ? `Avg ${avgWasted}h/day • ${formatHours(report.pendingUntrackedHours)} focus left today`
+                : `Avg ${avgWasted}h/day • Elapsed focus − valuable`}
             </p>
           </CardContent>
         </Card>
@@ -636,7 +643,7 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
             Log Daily Sleep, Kitchen, Gym &amp; Wasted Hours
           </CardTitle>
           <CardDescription className="text-xs">
-            Slept hours default to 7h/day. Untracked hours automatically move into Wasted Hours by end of day (or enter a custom Wasted value to override).
+            Slept defaults to 7h/day. Elapsed focus hours without completed tasks automatically move into Wasted Hours (or enter a custom value to override).
           </CardDescription>
         </CardHeader>
         <CardContent>
