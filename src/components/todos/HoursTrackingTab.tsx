@@ -23,14 +23,19 @@ import {
   Edit2,
   CheckCircle2,
   Dumbbell,
+  AlertTriangle,
+  RotateCcw,
 } from "lucide-react";
 import type { DailyHourLog, TodoTask, WorkSession } from "@/types";
 import {
   buildHoursReport,
+  DEFAULT_HOURS_START_DATE,
   DEFAULT_SLEEP_HOURS_PER_DAY,
   saveDailyHourLog,
+  saveHoursStartDate,
   shiftMonthStr,
   subscribeDailyHours,
+  subscribeHoursStartDate,
   type DailyHoursBreakdownRow,
   type HoursReportPeriod,
 } from "@/services/hoursService";
@@ -106,6 +111,7 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
 
   const [dailyLogs, setDailyLogs] = useState<DailyHourLog[]>([]);
   const [workSessions, setWorkSessions] = useState<WorkSession[]>([]);
+  const [trackingStartDate, setTrackingStartDate] = useState<string>(DEFAULT_HOURS_START_DATE);
   const [loadingLogs, setLoadingLogs] = useState(true);
   const [loadingWork, setLoadingWork] = useState(true);
 
@@ -118,6 +124,7 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
   const [sleptInput, setSleptInput] = useState<string>(String(DEFAULT_SLEEP_HOURS_PER_DAY));
   const [kitchenInput, setKitchenInput] = useState<string>("0");
   const [gymInput, setGymInput] = useState<string>("0");
+  const [wastedInput, setWastedInput] = useState<string>("");
   const [isSavingLog, setIsSavingLog] = useState(false);
 
   // Row edit dialog state
@@ -125,6 +132,7 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
   const [editSleep, setEditSleep] = useState<string>("7");
   const [editKitchen, setEditKitchen] = useState<string>("0");
   const [editGym, setEditGym] = useState<string>("0");
+  const [editWasted, setEditWasted] = useState<string>("");
   const [isSavingEdit, setIsSavingEdit] = useState(false);
 
   useEffect(() => {
@@ -156,9 +164,16 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
       },
     );
 
+    const unsubStartDate = subscribeHoursStartDate(
+      uid,
+      (start) => setTrackingStartDate(start),
+      (err) => console.error("Failed to load hours start date:", err),
+    );
+
     return () => {
       unsubHours();
       unsubWork();
+      unsubStartDate();
     };
   }, [uid]);
 
@@ -183,6 +198,9 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
     setGymInput(
       existing?.gymHours !== undefined ? String(existing.gymHours) : "0",
     );
+    setWastedInput(
+      existing?.wastedHours !== undefined ? String(existing.wastedHours) : "",
+    );
   }, [logDate, dailyLogs]);
 
   const report = useMemo(
@@ -194,9 +212,10 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
         dailyLogs,
         tasks,
         workSessions,
+        trackingStartDate,
         userCreatedAt,
       }),
-    [period, selectedDate, selectedMonth, dailyLogs, tasks, workSessions, userCreatedAt],
+    [period, selectedDate, selectedMonth, dailyLogs, tasks, workSessions, trackingStartDate, userCreatedAt],
   );
 
   const periodLabel = useMemo(() => {
@@ -240,6 +259,8 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
     const slept = parseFloat(sleptInput);
     const kitchen = parseFloat(kitchenInput);
     const gym = parseFloat(gymInput);
+    const hasWastedOverride = wastedInput.trim() !== "";
+    const wasted = hasWastedOverride ? parseFloat(wastedInput) : null;
     if (isNaN(slept) || slept < 0 || slept > 24) {
       toast.error("Slept hours must be between 0 and 24");
       return;
@@ -252,12 +273,17 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
       toast.error("Gym hours must be between 0 and 24");
       return;
     }
+    if (wasted !== null && (isNaN(wasted) || wasted < 0 || wasted > 24)) {
+      toast.error("Wasted hours must be between 0 and 24");
+      return;
+    }
     setIsSavingLog(true);
     try {
       await saveDailyHourLog(uid, logDate, {
         sleptHours: slept,
         kitchenHours: kitchen,
         gymHours: gym,
+        wastedHours: wasted,
       });
       toast.success(`Saved hours for ${formatDateUK(logDate)}`);
     } catch (err) {
@@ -268,11 +294,25 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
     }
   };
 
+  const handleResetCountFromToday = async () => {
+    if (!uid) return;
+    try {
+      await saveHoursStartDate(uid, todayGMT);
+      setSelectedDate(todayGMT);
+      setSelectedMonth(currentMonthGMT);
+      toast.success(`Reset counter to start from today (${formatDateUK(todayGMT)})`);
+    } catch (err) {
+      console.error("Failed to reset start date:", err);
+      toast.error("Failed to reset start date");
+    }
+  };
+
   const handleOpenEditRow = (row: DailyHoursBreakdownRow) => {
     setEditingRow(row);
     setEditSleep(String(row.sleptHours));
     setEditKitchen(String(row.kitchenHours));
     setEditGym(String(row.gymHours));
+    setEditWasted(row.hasCustomWasted ? String(row.wastedHours) : "");
   };
 
   const handleSaveEditRow = async () => {
@@ -280,6 +320,8 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
     const slept = parseFloat(editSleep);
     const kitchen = parseFloat(editKitchen);
     const gym = parseFloat(editGym);
+    const hasWastedOverride = editWasted.trim() !== "";
+    const wasted = hasWastedOverride ? parseFloat(editWasted) : null;
     if (isNaN(slept) || slept < 0 || slept > 24) {
       toast.error("Slept hours must be between 0 and 24");
       return;
@@ -292,12 +334,17 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
       toast.error("Gym hours must be between 0 and 24");
       return;
     }
+    if (wasted !== null && (isNaN(wasted) || wasted < 0 || wasted > 24)) {
+      toast.error("Wasted hours must be between 0 and 24");
+      return;
+    }
     setIsSavingEdit(true);
     try {
       await saveDailyHourLog(uid, editingRow.date, {
         sleptHours: slept,
         kitchenHours: kitchen,
         gymHours: gym,
+        wastedHours: wasted,
       });
       toast.success(`Updated hours for ${formatDateUK(editingRow.date)}`);
       setEditingRow(null);
@@ -320,6 +367,7 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
       Gym: r.gymHours,
       Valuable: r.valuableHours,
       Work: r.workHours,
+      Wasted: r.wastedHours,
     }));
   }, [report.dailyRows]);
 
@@ -349,6 +397,8 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
     report.dayCount > 0 ? Math.round((report.kitchenHours / report.dayCount) * 10) / 10 : 0;
   const avgGym =
     report.dayCount > 0 ? Math.round((report.gymHours / report.dayCount) * 10) / 10 : 0;
+  const avgWasted =
+    report.dayCount > 0 ? Math.round((report.wastedHours / report.dayCount) * 10) / 10 : 0;
 
   const isLoading = loadingLogs || loadingWork;
 
@@ -436,14 +486,26 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
             <Calendar className="w-3.5 h-3.5 text-emerald-600" />
             {periodLabel}
           </Badge>
+          <Button
+            type="button"
+            size="sm"
+            variant="outline"
+            onClick={handleResetCountFromToday}
+            disabled={!uid}
+            className="h-8 px-2.5 text-xs gap-1"
+            title={`Counting from ${formatDateUK(trackingStartDate)}. Click to reset to today.`}
+          >
+            <RotateCcw className="w-3 h-3" />
+            From {formatDateUK(trackingStartDate)}
+          </Button>
         </div>
       </div>
 
-      {/* 5 Category Summary KPI Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
+      {/* 6 Category Summary KPI Cards (Bigger & Prominent) */}
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         {/* 1. Slept Hours */}
         <Card className="border-indigo-200/80 dark:border-indigo-900/60 bg-gradient-to-br from-indigo-50/60 to-white dark:from-indigo-950/20 dark:to-zinc-950">
-          <CardContent className="p-4 space-y-2">
+          <CardContent className="p-5 space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wide text-indigo-700 dark:text-indigo-300">
                 Slept Hours
@@ -452,7 +514,7 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
                 <Moon className="w-4 h-4" />
               </div>
             </div>
-            <div className="text-2xl font-extrabold text-zinc-900 dark:text-zinc-100">
+            <div className="text-3xl font-extrabold text-zinc-900 dark:text-zinc-100">
               {isLoading ? "…" : formatHours(report.sleptHours)}
             </div>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -463,7 +525,7 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
 
         {/* 2. Kitchen Hours */}
         <Card className="border-amber-200/80 dark:border-amber-900/60 bg-gradient-to-br from-amber-50/60 to-white dark:from-amber-950/20 dark:to-zinc-950">
-          <CardContent className="p-4 space-y-2">
+          <CardContent className="p-5 space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wide text-amber-700 dark:text-amber-300">
                 Kitchen Hours
@@ -472,7 +534,7 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
                 <ChefHat className="w-4 h-4" />
               </div>
             </div>
-            <div className="text-2xl font-extrabold text-zinc-900 dark:text-zinc-100">
+            <div className="text-3xl font-extrabold text-zinc-900 dark:text-zinc-100">
               {isLoading ? "…" : formatHours(report.kitchenHours)}
             </div>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -483,7 +545,7 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
 
         {/* 3. Valuable Hours (Completed Tasks) */}
         <Card className="border-emerald-200/80 dark:border-emerald-900/60 bg-gradient-to-br from-emerald-50/60 to-white dark:from-emerald-950/20 dark:to-zinc-950">
-          <CardContent className="p-4 space-y-2">
+          <CardContent className="p-5 space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wide text-emerald-700 dark:text-emerald-300">
                 Valuable Hours
@@ -492,7 +554,7 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
                 <Sparkles className="w-4 h-4" />
               </div>
             </div>
-            <div className="text-2xl font-extrabold text-zinc-900 dark:text-zinc-100">
+            <div className="text-3xl font-extrabold text-zinc-900 dark:text-zinc-100">
               {isLoading ? "…" : formatHours(report.valuableHours)}
             </div>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -504,7 +566,7 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
 
         {/* 4. Work Hours (From Work Section) */}
         <Card className="border-blue-200/80 dark:border-blue-900/60 bg-gradient-to-br from-blue-50/60 to-white dark:from-blue-950/20 dark:to-zinc-950">
-          <CardContent className="p-4 space-y-2">
+          <CardContent className="p-5 space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wide text-blue-700 dark:text-blue-300">
                 Work Hours
@@ -513,7 +575,7 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
                 <Briefcase className="w-4 h-4" />
               </div>
             </div>
-            <div className="text-2xl font-extrabold text-zinc-900 dark:text-zinc-100">
+            <div className="text-3xl font-extrabold text-zinc-900 dark:text-zinc-100">
               {isLoading ? "…" : formatHours(report.workHours)}
             </div>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -525,7 +587,7 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
 
         {/* 5. Gym Hours */}
         <Card className="border-rose-200/80 dark:border-rose-900/60 bg-gradient-to-br from-rose-50/60 to-white dark:from-rose-950/20 dark:to-zinc-950">
-          <CardContent className="p-4 space-y-2">
+          <CardContent className="p-5 space-y-2.5">
             <div className="flex items-center justify-between">
               <span className="text-xs font-semibold uppercase tracking-wide text-rose-700 dark:text-rose-300">
                 Gym Hours
@@ -534,7 +596,7 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
                 <Dumbbell className="w-4 h-4" />
               </div>
             </div>
-            <div className="text-2xl font-extrabold text-zinc-900 dark:text-zinc-100">
+            <div className="text-3xl font-extrabold text-zinc-900 dark:text-zinc-100">
               {isLoading ? "…" : formatHours(report.gymHours)}
             </div>
             <p className="text-xs text-zinc-500 dark:text-zinc-400">
@@ -542,24 +604,45 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
             </p>
           </CardContent>
         </Card>
+
+        {/* 6. Wasted Hours */}
+        <Card className="border-red-200/80 dark:border-red-900/60 bg-gradient-to-br from-red-50/60 to-white dark:from-red-950/20 dark:to-zinc-950">
+          <CardContent className="p-5 space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-semibold uppercase tracking-wide text-red-700 dark:text-red-300">
+                Wasted Hours
+              </span>
+              <div className="w-8 h-8 rounded-lg bg-red-100 dark:bg-red-950 flex items-center justify-center text-red-600 dark:text-red-400">
+                <AlertTriangle className="w-4 h-4" />
+              </div>
+            </div>
+            <div className="text-3xl font-extrabold text-red-600 dark:text-red-400">
+              {isLoading ? "…" : formatHours(report.wastedHours)}
+            </div>
+            <p className="text-xs text-zinc-500 dark:text-zinc-400">
+              {report.pendingUntrackedHours > 0
+                ? `+${formatHours(report.pendingUntrackedHours)} untracked moves at EOD`
+                : `Avg ${avgWasted}h/day • EOD untracked`}
+            </p>
+          </CardContent>
+        </Card>
       </div>
 
-      {/* Quick Log / Edit Slept, Kitchen & Gym Hours */}
+      {/* Quick Log / Edit Slept, Kitchen, Gym & Wasted Hours */}
       <Card>
         <CardHeader className="pb-3">
           <CardTitle className="text-base font-bold flex items-center gap-2">
             <Clock className="w-4 h-4 text-emerald-600" />
-            Log Daily Sleep, Kitchen &amp; Gym Hours
+            Log Daily Sleep, Kitchen, Gym &amp; Wasted Hours
           </CardTitle>
           <CardDescription className="text-xs">
-            Slept hours default to 7h per day automatically. Valuable hours (completed tasks) and
-            Work hours (Work section) update automatically.
+            Slept hours default to 7h/day. Untracked hours automatically move into Wasted Hours by end of day (or enter a custom Wasted value to override).
           </CardDescription>
         </CardHeader>
         <CardContent>
           <form
             onSubmit={handleSaveQuickLog}
-            className="grid grid-cols-1 sm:grid-cols-5 gap-3 items-end"
+            className="grid grid-cols-1 sm:grid-cols-3 lg:grid-cols-6 gap-3 items-end"
           >
             <div className="space-y-1.5">
               <Label className="text-xs font-medium">Date</Label>
@@ -571,7 +654,7 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
               />
             </div>
             <div className="space-y-1.5">
-              <Label className="text-xs font-medium">Slept Hours (default 7)</Label>
+              <Label className="text-xs font-medium">Slept (default 7)</Label>
               <Input
                 type="number"
                 step="0.25"
@@ -603,6 +686,19 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
                 max="24"
                 value={gymInput}
                 onChange={(e) => setGymInput(e.target.value)}
+                className="h-9 text-xs"
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label className="text-xs font-medium">Wasted (blank = Auto EOD)</Label>
+              <Input
+                type="number"
+                step="0.25"
+                min="0"
+                max="24"
+                placeholder="Auto at EOD"
+                value={wastedInput}
+                onChange={(e) => setWastedInput(e.target.value)}
                 className="h-9 text-xs"
               />
             </div>
@@ -658,6 +754,7 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
                 <Bar dataKey="Gym" stackId="a" fill="#f43f5e" />
                 <Bar dataKey="Valuable" stackId="a" fill="#10b981" />
                 <Bar dataKey="Work" stackId="a" fill="#3b82f6" />
+                <Bar dataKey="Wasted" stackId="a" fill="#ef4444" />
               </BarChart>
             </ResponsiveContainer>
           </CardContent>
@@ -757,6 +854,7 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
                     <TableHead>Gym</TableHead>
                     <TableHead>Valuable (Tasks)</TableHead>
                     <TableHead>Work</TableHead>
+                    <TableHead>Wasted</TableHead>
                     <TableHead>Total Tracked</TableHead>
                     <TableHead className="text-right">Action</TableHead>
                   </TableRow>
@@ -805,6 +903,18 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
                             ({row.workSessionCount})
                           </span>
                         )}
+                      </TableCell>
+                      <TableCell className="text-xs">
+                        <span className="font-semibold text-red-600 dark:text-red-400">
+                          {formatHours(row.wastedHours)}
+                        </span>
+                        {row.hasCustomWasted ? (
+                          <span className="ml-1.5 text-[10px] text-zinc-400">(edited)</span>
+                        ) : row.date === todayGMT && row.untrackedHours > 0 ? (
+                          <span className="ml-1.5 text-[10px] text-zinc-400">
+                            ({formatHours(row.untrackedHours)} at EOD)
+                          </span>
+                        ) : null}
                       </TableCell>
                       <TableCell className="text-xs font-bold">
                         {formatHours(row.totalTrackedHours)}
@@ -873,6 +983,29 @@ export function HoursTrackingTab({ uid, tasks, userCreatedAt }: HoursTrackingTab
                 max="24"
                 value={editGym}
                 onChange={(e) => setEditGym(e.target.value)}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between">
+                <Label className="text-xs font-medium">Wasted Hours (blank = Auto EOD)</Label>
+                {editWasted.trim() !== "" && (
+                  <button
+                    type="button"
+                    onClick={() => setEditWasted("")}
+                    className="text-[11px] text-emerald-600 hover:underline"
+                  >
+                    Reset to Auto
+                  </button>
+                )}
+              </div>
+              <Input
+                type="number"
+                step="0.25"
+                min="0"
+                max="24"
+                placeholder="Auto (untracked at end of day)"
+                value={editWasted}
+                onChange={(e) => setEditWasted(e.target.value)}
               />
             </div>
           </div>

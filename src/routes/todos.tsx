@@ -102,8 +102,9 @@ function TodoListPage() {
   const [priorityFilter, setPriorityFilter] = useState("all");
   const [sortBy, setSortBy] = useState<"dueDate" | "priority" | "title">("dueDate");
 
-  // Active tab state
-  const [activeTab, setActiveTab] = useState<"scheduled" | "completed" | "hours">("scheduled");
+  // Active tab state (Hours is primary preference)
+  const [activeTab, setActiveTab] = useState<"hours" | "scheduled" | "completed">("hours");
+  const [showAvailabilityPanel, setShowAvailabilityPanel] = useState(false);
 
   // Inline Quick Add state
   const [quickTitle, setQuickTitle] = useState("");
@@ -613,182 +614,20 @@ function TodoListPage() {
       {/* Live Time-Value Quote Banner (updates every minute) */}
       <TimeValueQuoteBanner />
 
-      {/* 4. Availability Summary */}
-      <AvailabilitySummary
-        availability={availability}
-        tasks={tasks}
-        onOpenAvailability={() => setIsAvailabilityOpen(true)}
-        onOpenPlanner={() => setIsPlannerOpen(true)}
-        onScheduleTask={() => handleOpenScheduleNew()}
-      />
-
-      {/* Metric Cards Row */}
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-        {/* Scheduled Tasks */}
-        <Card className="shadow-xs border-l-4 border-l-emerald-500">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium text-zinc-500">Scheduled Tasks</CardTitle>
-            <Clock className="w-4 h-4 text-emerald-600" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold">{scheduledTasks.length}</div>
-            <p className="text-xs text-zinc-500 mt-1 flex items-center gap-1.5">
-              <span>{todayTasks.length} due today</span>
-              {overdueTasks.length > 0 && (
-                <span className="text-red-600 dark:text-red-400 font-semibold">
-                  · {overdueTasks.length} overdue
-                </span>
-              )}
-            </p>
-          </CardContent>
-        </Card>
-
-        {/* Due Today & Overdue */}
-        <Card className="shadow-xs border-l-4 border-l-amber-500">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium text-zinc-500">Due Today</CardTitle>
-            <CalendarDays className="w-4 h-4 text-amber-500" />
-          </CardHeader>
-          <CardContent>
-            <div className="text-3xl font-bold text-amber-600 dark:text-amber-400">
-              {todayTasks.length}
-            </div>
-            <p className="text-xs text-zinc-500 mt-1">
-              {overdueTasks.length > 0 ? (
-                <span className="text-red-600 font-semibold flex items-center gap-1">
-                  <AlertTriangle className="w-3 h-3" />
-                  {overdueTasks.length} past due date
-                </span>
-              ) : (
-                "No overdue items"
-              )}
-            </p>
-          </CardContent>
-        </Card>
-
-        {/* Today's Available Hours (in place of High Priority) */}
-        {(() => {
-          const gmtTodayISO = getGMTDateParts().dateISO;
-          const todayDayName = getDayOfWeekFromDate(gmtTodayISO);
-          const todaySlots = availability[todayDayName] || [];
-          const todayAvailableHours = calculateDayAvailableHours(todaySlots);
-          const slotSummary =
-            todaySlots.length > 0
-              ? todaySlots
-                  .map((s) => `${formatTime12h(s.start)} – ${formatTime12h(s.end)}`)
-                  .join(", ")
-              : "No slots set for today";
-
-          return (
-            <Card className="shadow-xs border-l-4 border-l-blue-500">
-              <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-                <CardTitle className="text-sm font-medium text-zinc-500">
-                  Today Available Hours
-                </CardTitle>
-                <Clock className="w-4 h-4 text-blue-500" />
-              </CardHeader>
-              <CardContent>
-                <div className="text-3xl font-bold text-blue-600 dark:text-blue-400">
-                  {todayAvailableHours}
-                  <span className="text-sm font-normal text-zinc-500 ml-1">hrs</span>
-                </div>
-                <p className="text-xs text-zinc-500 mt-1 truncate" title={`${todayDayName}: ${slotSummary}`}>
-                  {todayDayName} · {slotSummary}
-                </p>
-              </CardContent>
-            </Card>
-          );
-        })()}
-
-        {/* Completed Tasks & Progress */}
-        <Card className="shadow-xs border-l-4 border-l-indigo-500">
-          <CardHeader className="flex flex-row items-center justify-between space-y-0 pb-2">
-            <CardTitle className="text-sm font-medium text-zinc-500">Completed Tasks</CardTitle>
-            <CheckCircle2 className="w-4 h-4 text-indigo-500" />
-          </CardHeader>
-          <CardContent>
-            <div className="flex items-baseline justify-between">
-              <span className="text-3xl font-bold text-indigo-600 dark:text-indigo-400">
-                {completedTasks.length}
-              </span>
-              <span className="text-xs font-semibold text-zinc-500">
-                {completionRate}% finished
-              </span>
-            </div>
-            <Progress value={completionRate} className="h-1.5 mt-2 bg-zinc-100 dark:bg-zinc-800" />
-          </CardContent>
-        </Card>
-      </div>
-
-      {/* Quick Add Bar */}
-      <Card className="border-emerald-500/20 bg-gradient-to-r from-emerald-50/40 via-emerald-50/10 to-transparent dark:from-emerald-950/20 dark:via-emerald-950/5 shadow-2xs">
-        <CardContent className="p-4 sm:p-5">
-          <form onSubmit={handleQuickAdd} className="flex flex-col md:flex-row items-stretch md:items-center gap-3">
-            <div className="relative flex-1">
-              <Plus className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-emerald-600" />
-              <Input
-                placeholder="Quickly schedule a new task..."
-                value={quickTitle}
-                onChange={(e) => setQuickTitle(e.target.value)}
-                className="pl-9 h-10 bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-sm font-medium"
-              />
-            </div>
-
-            <div className="flex items-center gap-2 overflow-x-auto">
-              <Input
-                type="date"
-                value={quickDate}
-                onChange={(e) => setQuickDate(e.target.value)}
-                className="w-36 h-10 bg-white dark:bg-zinc-900 text-xs shrink-0"
-              />
-
-              <Select value={quickPriority} onValueChange={(v: TaskPriority) => setQuickPriority(v)}>
-                <SelectTrigger className="w-28 h-10 bg-white dark:bg-zinc-900 text-xs shrink-0">
-                  <SelectValue placeholder="Priority" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="low">Low</SelectItem>
-                  <SelectItem value="medium">Medium</SelectItem>
-                  <SelectItem value="high">High ⚡</SelectItem>
-                </SelectContent>
-              </Select>
-
-              <Select value={quickCategory} onValueChange={setQuickCategory}>
-                <SelectTrigger className="w-32 h-10 bg-white dark:bg-zinc-900 text-xs shrink-0">
-                  <SelectValue placeholder="Category" />
-                </SelectTrigger>
-                <SelectContent>
-                  {TASK_CATEGORIES.map((c) => (
-                    <SelectItem key={c} value={c}>
-                      {c}
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-
-              <Button
-                type="submit"
-                disabled={isQuickAdding || !quickTitle.trim()}
-                className="h-10 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-medium shrink-0"
-              >
-                <Plus className="w-4 h-4 mr-1" />
-                Add
-              </Button>
-            </div>
-          </form>
-        </CardContent>
-      </Card>
-
-      {/* Main Tabs (Scheduled vs Completed vs Hours) */}
+      {/* Main Tabs (Hours primary & default, plus Scheduled & Completed) */}
       <Tabs
         value={activeTab}
-        onValueChange={(v) => setActiveTab(v as "scheduled" | "completed" | "hours")}
+        onValueChange={(v) => setActiveTab(v as "hours" | "scheduled" | "completed")}
         className="w-full space-y-6"
       >
         <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
-          <TabsList className="grid w-full sm:w-[420px] grid-cols-3 h-11 p-1 bg-zinc-100 dark:bg-zinc-800">
-            <TabsTrigger value="scheduled" className="flex items-center gap-2 font-medium">
+          <TabsList className="grid w-full sm:w-[440px] grid-cols-3 h-11 p-1 bg-zinc-100 dark:bg-zinc-800">
+            <TabsTrigger value="hours" className="flex items-center gap-2 font-semibold">
               <Clock className="w-4 h-4" />
+              <span>Hours</span>
+            </TabsTrigger>
+            <TabsTrigger value="scheduled" className="flex items-center gap-2 font-medium">
+              <CalendarDays className="w-4 h-4" />
               <span>Scheduled</span>
               <span className="px-1.5 py-0.2 rounded-full text-[11px] bg-emerald-100 dark:bg-emerald-900 text-emerald-800 dark:text-emerald-200 font-bold">
                 {scheduledTasks.length}
@@ -801,13 +640,9 @@ function TodoListPage() {
                 {completedTasks.length}
               </span>
             </TabsTrigger>
-            <TabsTrigger value="hours" className="flex items-center gap-2 font-medium">
-              <Clock className="w-4 h-4" />
-              <span>Hours</span>
-            </TabsTrigger>
           </TabsList>
 
-          {/* Search, Filter & Sort Controls */}
+          {/* Search, Filter & Sort Controls (shown on Scheduled / Completed tabs) */}
           {activeTab !== "hours" && (
           <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             <div className="relative flex-1 sm:w-48">
@@ -860,6 +695,118 @@ function TodoListPage() {
           </div>
           )}
         </div>
+
+        {/* Task Overview, Quick Add & Collapsible Weekly Availability (only on Scheduled/Completed tabs) */}
+        {activeTab !== "hours" && (
+          <div className="space-y-4">
+            {/* Quick Add Bar */}
+            <Card className="border-emerald-500/20 bg-gradient-to-r from-emerald-50/40 via-emerald-50/10 to-transparent dark:from-emerald-950/20 dark:via-emerald-950/5 shadow-2xs">
+              <CardContent className="p-4 sm:p-5">
+                <form onSubmit={handleQuickAdd} className="flex flex-col md:flex-row items-stretch md:items-center gap-3">
+                  <div className="relative flex-1">
+                    <Plus className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-emerald-600" />
+                    <Input
+                      placeholder="Quickly schedule a new task..."
+                      value={quickTitle}
+                      onChange={(e) => setQuickTitle(e.target.value)}
+                      className="pl-9 h-10 bg-white dark:bg-zinc-900 border-zinc-200 dark:border-zinc-800 text-sm font-medium"
+                    />
+                  </div>
+
+                  <div className="flex items-center gap-2 overflow-x-auto">
+                    <Input
+                      type="date"
+                      value={quickDate}
+                      onChange={(e) => setQuickDate(e.target.value)}
+                      className="w-36 h-10 bg-white dark:bg-zinc-900 text-xs shrink-0"
+                    />
+
+                    <Select value={quickPriority} onValueChange={(v: TaskPriority) => setQuickPriority(v)}>
+                      <SelectTrigger className="w-28 h-10 bg-white dark:bg-zinc-900 text-xs shrink-0">
+                        <SelectValue placeholder="Priority" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="low">Low</SelectItem>
+                        <SelectItem value="medium">Medium</SelectItem>
+                        <SelectItem value="high">High ⚡</SelectItem>
+                      </SelectContent>
+                    </Select>
+
+                    <Select value={quickCategory} onValueChange={setQuickCategory}>
+                      <SelectTrigger className="w-32 h-10 bg-white dark:bg-zinc-900 text-xs shrink-0">
+                        <SelectValue placeholder="Category" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {TASK_CATEGORIES.map((c) => (
+                          <SelectItem key={c} value={c}>
+                            {c}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+
+                    <Button
+                      type="submit"
+                      disabled={isQuickAdding || !quickTitle.trim()}
+                      className="h-10 px-4 bg-emerald-600 hover:bg-emerald-700 text-white font-medium shrink-0"
+                    >
+                      <Plus className="w-4 h-4 mr-1" />
+                      Add
+                    </Button>
+                  </div>
+                </form>
+              </CardContent>
+            </Card>
+
+            {/* Compact Task Metrics + Collapsible Weekly Availability Toggle */}
+            <div className="flex flex-wrap items-center justify-between gap-3 px-4 py-2.5 rounded-xl bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 text-xs">
+              <div className="flex flex-wrap items-center gap-4">
+                <span>
+                  <strong className="text-emerald-600">{scheduledTasks.length}</strong> Scheduled
+                </span>
+                <span>
+                  <strong className="text-amber-600">{todayTasks.length}</strong> Due Today
+                  {overdueTasks.length > 0 && (
+                    <span className="text-red-600 font-semibold ml-1">
+                      ({overdueTasks.length} overdue)
+                    </span>
+                  )}
+                </span>
+                <span>
+                  <strong className="text-blue-600">
+                    {calculateDayAvailableHours(
+                      availability[getDayOfWeekFromDate(getGMTDateParts().dateISO)] || [],
+                    )}h
+                  </strong>{" "}
+                  Available Today
+                </span>
+                <span>
+                  <strong className="text-indigo-600">{completedTasks.length}</strong> Completed ({completionRate}%)
+                </span>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() => setShowAvailabilityPanel((v) => !v)}
+                className="h-7 px-2.5 text-xs"
+              >
+                <Settings2 className="w-3.5 h-3.5 mr-1.5" />
+                {showAvailabilityPanel ? "Hide Weekly Availability" : "Show Weekly Availability"}
+              </Button>
+            </div>
+
+            {(showAvailabilityPanel || activeTab === "scheduled") && (
+              <AvailabilitySummary
+                availability={availability}
+                tasks={tasks}
+                onOpenAvailability={() => setIsAvailabilityOpen(true)}
+                onOpenPlanner={() => setIsPlannerOpen(true)}
+                onScheduleTask={() => handleOpenScheduleNew()}
+              />
+            )}
+          </div>
+        )}
 
         {/* Tab 1: Scheduled Tasks Content */}
         <TabsContent value="scheduled" className="mt-0 space-y-4">

@@ -15,6 +15,9 @@ import {
   Clock,
   X,
   CalendarPlus,
+  Sparkles,
+  Crop,
+  RotateCcw,
 } from "lucide-react";
 import type { MealType, MealVariety } from "@/types";
 import {
@@ -107,6 +110,10 @@ export function MealVarietiesTab({ uid, mealVarieties, loading }: MealVarietiesT
   const [name, setName] = useState("");
   const [mealType, setMealType] = useState<MealType>("breakfast");
   const [imageUrl, setImageUrl] = useState("");
+  const [imageZoom, setImageZoom] = useState<number>(1);
+  const [imagePosX, setImagePosX] = useState<number>(50);
+  const [imagePosY, setImagePosY] = useState<number>(50);
+  const [imageEnhanced, setImageEnhanced] = useState<boolean>(true);
   const [prepTime, setPrepTime] = useState("");
   const [ingredients, setIngredients] = useState("");
   const [notes, setNotes] = useState("");
@@ -234,6 +241,10 @@ export function MealVarietiesTab({ uid, mealVarieties, loading }: MealVarietiesT
     setName("");
     setMealType(filterType === "all" ? "breakfast" : filterType);
     setImageUrl("");
+    setImageZoom(1);
+    setImagePosX(50);
+    setImagePosY(50);
+    setImageEnhanced(true);
     setPrepTime("");
     setIngredients("");
     setNotes("");
@@ -245,10 +256,72 @@ export function MealVarietiesTab({ uid, mealVarieties, loading }: MealVarietiesT
     setName(item.name);
     setMealType(item.mealType);
     setImageUrl(item.imageUrl || "");
+    setImageZoom(item.imageZoom ?? 1);
+    setImagePosX(item.imagePosX ?? 50);
+    setImagePosY(item.imagePosY ?? 50);
+    setImageEnhanced(item.imageEnhanced ?? true);
     setPrepTime(item.prepTimeMinutes !== undefined ? String(item.prepTimeMinutes) : "");
     setIngredients(item.ingredients || "");
     setNotes(item.notes || "");
     setIsDialogOpen(true);
+  };
+
+  /**
+   * Attempts to bake crop + food-photo enhancement into an 800x450 JPEG and upload to Cloudinary.
+   * Returns null if external URL blocks canvas CORS (in which case CSS crop/enhance metadata is saved).
+   */
+  const tryBakeCroppedEnhancedImage = async (
+    srcUrl: string,
+    zoom: number,
+    posX: number,
+    posY: number,
+    enhanced: boolean,
+  ): Promise<string | null> => {
+    try {
+      const img = new Image();
+      img.crossOrigin = "anonymous";
+      await new Promise<void>((resolve, reject) => {
+        img.onload = () => resolve();
+        img.onerror = () => reject(new Error("Image load failed"));
+        img.src = srcUrl;
+      });
+
+      const targetW = 800;
+      const targetH = 450;
+      const canvas = document.createElement("canvas");
+      canvas.width = targetW;
+      canvas.height = targetH;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) return null;
+
+      ctx.fillStyle = "#18181b";
+      ctx.fillRect(0, 0, targetW, targetH);
+
+      if (enhanced) {
+        ctx.filter = "contrast(1.08) saturate(1.18) brightness(1.04)";
+      }
+
+      // Compute cover scale * zoom, anchored at (posX%, posY%)
+      const baseScale = Math.max(targetW / img.naturalWidth, targetH / img.naturalHeight);
+      const scale = baseScale * Math.max(1, zoom);
+      const drawW = img.naturalWidth * scale;
+      const drawH = img.naturalHeight * scale;
+      const dx = (targetW - drawW) * (posX / 100);
+      const dy = (targetH - drawH) * (posY / 100);
+
+      ctx.drawImage(img, dx, dy, drawW, drawH);
+
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob((b) => resolve(b), "image/jpeg", 0.9),
+      );
+      if (!blob) return null;
+
+      const file = new File([blob], "dish-enhanced.jpg", { type: "image/jpeg" });
+      const uploaded = await uploadProfileImage(file);
+      return uploaded.secureUrl;
+    } catch {
+      return null;
+    }
   };
 
   const handleUploadImageFile = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -277,17 +350,50 @@ export function MealVarietiesTab({ uid, mealVarieties, loading }: MealVarietiesT
     }
 
     const parsedPrep = prepTime.trim() ? parseInt(prepTime, 10) : undefined;
-    const trimmedUrl = imageUrl.trim() || undefined;
+    let finalUrl = imageUrl.trim() || undefined;
     const trimmedIngredients = ingredients.trim() || undefined;
     const trimmedNotes = notes.trim() || undefined;
 
+    const hasCustomFraming = imageZoom > 1 || imagePosX !== 50 || imagePosY !== 50 || imageEnhanced;
+
     setIsSaving(true);
     try {
+      let baked = false;
+      if (finalUrl && hasCustomFraming) {
+        const bakedUrl = await tryBakeCroppedEnhancedImage(
+          finalUrl,
+          imageZoom,
+          imagePosX,
+          imagePosY,
+          imageEnhanced,
+        );
+        if (bakedUrl) {
+          finalUrl = bakedUrl;
+          baked = true;
+        }
+      }
+
+      const imageMeta =
+        finalUrl && !baked
+          ? {
+              imageZoom,
+              imagePosX,
+              imagePosY,
+              imageEnhanced,
+            }
+          : {
+              imageZoom: 1,
+              imagePosX: 50,
+              imagePosY: 50,
+              imageEnhanced: false,
+            };
+
       if (editingItem) {
         await updateMealVariety(uid, editingItem.id, {
           name: trimmedName,
           mealType,
-          imageUrl: trimmedUrl,
+          imageUrl: finalUrl,
+          ...imageMeta,
           prepTimeMinutes:
             parsedPrep !== undefined && !isNaN(parsedPrep) && parsedPrep >= 0
               ? parsedPrep
@@ -300,7 +406,8 @@ export function MealVarietiesTab({ uid, mealVarieties, loading }: MealVarietiesT
         await addMealVariety(uid, {
           name: trimmedName,
           mealType,
-          imageUrl: trimmedUrl,
+          imageUrl: finalUrl,
+          ...imageMeta,
           prepTimeMinutes:
             parsedPrep !== undefined && !isNaN(parsedPrep) && parsedPrep >= 0
               ? parsedPrep
@@ -510,12 +617,29 @@ export function MealVarietiesTab({ uid, mealVarieties, loading }: MealVarietiesT
                 <ContextMenuTrigger asChild>
                   <Card className="overflow-hidden flex flex-col shadow-xs hover:shadow-md transition-shadow cursor-context-menu">
                 {/* Dish Image Preview */}
-                <div className="relative h-40 w-full bg-zinc-100 dark:bg-zinc-900 flex items-center justify-center overflow-hidden border-b border-zinc-200/70 dark:border-zinc-800">
+                <div className="relative h-44 w-full bg-zinc-100 dark:bg-zinc-900 flex items-center justify-center overflow-hidden border-b border-zinc-200/70 dark:border-zinc-800">
                   {hasValidImage ? (
                     <img
                       src={item.imageUrl}
                       alt={item.name}
-                      className="w-full h-full object-cover"
+                      className={cn(
+                        "w-full h-full transition-transform",
+                        (item.imageZoom ?? 1) > 1 ||
+                          (item.imagePosX ?? 50) !== 50 ||
+                          (item.imagePosY ?? 50) !== 50
+                          ? "object-cover"
+                          : "object-contain",
+                      )}
+                      style={{
+                        objectPosition: `${item.imagePosX ?? 50}% ${item.imagePosY ?? 50}%`,
+                        transform:
+                          (item.imageZoom ?? 1) > 1
+                            ? `scale(${item.imageZoom})`
+                            : undefined,
+                        filter: item.imageEnhanced
+                          ? "contrast(1.08) saturate(1.18) brightness(1.04)"
+                          : undefined,
+                      }}
                       onError={() =>
                         setBrokenImages((prev) => ({ ...prev, [item.id]: true }))
                       }
@@ -566,6 +690,16 @@ export function MealVarietiesTab({ uid, mealVarieties, loading }: MealVarietiesT
                           title="Add to Kitchen Schedule"
                         >
                           <CalendarPlus className="w-3.5 h-3.5" />
+                        </Button>
+                        <Button
+                          type="button"
+                          size="icon"
+                          variant="ghost"
+                          className="h-7 w-7 text-amber-600 hover:text-amber-700 hover:bg-amber-50 dark:hover:bg-amber-950/40"
+                          onClick={() => openEditDialog(item)}
+                          title="Crop & enhance image"
+                        >
+                          <Crop className="w-3.5 h-3.5" />
                         </Button>
                         <Button
                           type="button"
@@ -722,12 +856,105 @@ export function MealVarietiesTab({ uid, mealVarieties, loading }: MealVarietiesT
               </div>
 
               {imageUrl.trim() && (
-                <div className="h-36 w-full rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-zinc-50 dark:bg-zinc-900">
-                  <img
-                    src={imageUrl.trim()}
-                    alt="Preview"
-                    className="w-full h-full object-cover"
-                  />
+                <div className="space-y-2.5">
+                  <div className="h-44 w-full rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900 flex items-center justify-center">
+                    <img
+                      src={imageUrl.trim()}
+                      alt="Preview"
+                      className={cn(
+                        "w-full h-full transition-all",
+                        imageZoom > 1 || imagePosX !== 50 || imagePosY !== 50
+                          ? "object-cover"
+                          : "object-contain",
+                      )}
+                      style={{
+                        objectPosition: `${imagePosX}% ${imagePosY}%`,
+                        transform: imageZoom > 1 ? `scale(${imageZoom})` : undefined,
+                        filter: imageEnhanced
+                          ? "contrast(1.08) saturate(1.18) brightness(1.04)"
+                          : undefined,
+                      }}
+                    />
+                  </div>
+
+                  {/* Crop & Enhance Food Photo Controls */}
+                  <div className="p-3 rounded-xl bg-zinc-50 dark:bg-zinc-900/70 border border-zinc-200/80 dark:border-zinc-800 space-y-2.5">
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="text-[11px] font-semibold flex items-center gap-1.5 text-zinc-700 dark:text-zinc-300">
+                        <Crop className="w-3.5 h-3.5 text-emerald-600" />
+                        Crop &amp; Enhance Food Image
+                      </span>
+                      <div className="flex items-center gap-1.5">
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant={imageEnhanced ? "default" : "outline"}
+                          onClick={() => setImageEnhanced((v) => !v)}
+                          className={cn(
+                            "h-6 px-2 text-[10px] gap-1",
+                            imageEnhanced && "bg-emerald-600 hover:bg-emerald-700 text-white",
+                          )}
+                        >
+                          <Sparkles className="w-3 h-3" />
+                          {imageEnhanced ? "Enhanced" : "Enhance"}
+                        </Button>
+                        <Button
+                          type="button"
+                          size="sm"
+                          variant="ghost"
+                          onClick={() => {
+                            setImageZoom(1);
+                            setImagePosX(50);
+                            setImagePosY(50);
+                            setImageEnhanced(true);
+                          }}
+                          className="h-6 px-2 text-[10px] text-zinc-500"
+                        >
+                          <RotateCcw className="w-3 h-3 mr-1" />
+                          Reset
+                        </Button>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-3 gap-2.5 text-[10px] text-zinc-500">
+                      <label className="space-y-1">
+                        <span>Zoom ({imageZoom.toFixed(1)}x)</span>
+                        <input
+                          type="range"
+                          min="1"
+                          max="2.2"
+                          step="0.05"
+                          value={imageZoom}
+                          onChange={(e) => setImageZoom(parseFloat(e.target.value))}
+                          className="w-full accent-emerald-600"
+                        />
+                      </label>
+                      <label className="space-y-1">
+                        <span>Focus X ({imagePosX}%)</span>
+                        <input
+                          type="range"
+                          min="0"
+                          max="100"
+                          step="1"
+                          value={imagePosX}
+                          onChange={(e) => setImagePosX(parseInt(e.target.value, 10))}
+                          className="w-full accent-emerald-600"
+                        />
+                      </label>
+                      <label className="space-y-1">
+                        <span>Focus Y ({imagePosY}%)</span>
+                        <input
+                          type="range"
+                          min="0"
+                          max="100"
+                          step="1"
+                          value={imagePosY}
+                          onChange={(e) => setImagePosY(parseInt(e.target.value, 10))}
+                          className="w-full accent-emerald-600"
+                        />
+                      </label>
+                    </div>
+                  </div>
                 </div>
               )}
             </div>
@@ -800,11 +1027,11 @@ export function MealVarietiesTab({ uid, mealVarieties, loading }: MealVarietiesT
           </DialogHeader>
           <form onSubmit={handleConfirmSchedule} className="space-y-4 py-2">
             {schedulingItem?.imageUrl && (
-              <div className="h-28 w-full rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-800">
+              <div className="h-36 w-full rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900 flex items-center justify-center">
                 <img
                   src={schedulingItem.imageUrl}
                   alt={schedulingItem.name}
-                  className="w-full h-full object-cover"
+                  className="w-full h-full object-contain"
                 />
               </div>
             )}

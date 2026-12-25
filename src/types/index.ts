@@ -247,6 +247,7 @@ export interface DailyHourLog {
   sleptHours?: number | undefined; // Defaults to 7h/day when unset
   kitchenHours?: number | undefined; // Defaults to 0h/day when unset
   gymHours?: number | undefined; // Defaults to 0h/day when unset
+  wastedHours?: number | undefined; // Manual override; otherwise untracked hours become wasted at end of day
   notes?: string | undefined;
   createdAt?: string | undefined;
   updatedAt?: string | undefined;
@@ -259,6 +260,10 @@ export interface MealVariety {
   name: string;
   mealType: MealType;
   imageUrl?: string | undefined;
+  imageZoom?: number | undefined;
+  imagePosX?: number | undefined;
+  imagePosY?: number | undefined;
+  imageEnhanced?: boolean | undefined;
   prepTimeMinutes?: number | undefined;
   ingredients?: string | undefined;
   notes?: string | undefined;

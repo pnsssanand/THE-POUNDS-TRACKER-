@@ -647,12 +647,12 @@ export function KitchenScheduleTab({
                         key={entry.id}
                         className="overflow-hidden flex flex-col shadow-xs hover:shadow-md transition-shadow"
                       >
-                        <div className="relative h-36 w-full bg-zinc-100 dark:bg-zinc-900 flex items-center justify-center overflow-hidden border-b border-zinc-200/70 dark:border-zinc-800">
+                        <div className="relative h-40 w-full bg-zinc-100 dark:bg-zinc-900 flex items-center justify-center overflow-hidden border-b border-zinc-200/70 dark:border-zinc-800">
                           {hasImg ? (
                             <img
                               src={entry.imageUrl}
                               alt={entry.dishName}
-                              className="w-full h-full object-cover"
+                              className="w-full h-full object-contain"
                               onError={() =>
                                 setBrokenImages((prev) => ({ ...prev, [entry.id]: true }))
                               }
@@ -797,11 +797,11 @@ export function KitchenScheduleTab({
                 className="text-xs"
               />
               {editImageUrl.trim() && (
-                <div className="h-28 w-full rounded-lg overflow-hidden border border-zinc-200 dark:border-zinc-800">
+                <div className="h-36 w-full rounded-lg overflow-hidden border border-zinc-200 dark:border-zinc-800 bg-zinc-100 dark:bg-zinc-900 flex items-center justify-center">
                   <img
                     src={editImageUrl.trim()}
                     alt="Preview"
-                    className="w-full h-full object-cover"
+                    className="w-full h-full object-contain"
                   />
                 </div>
               )}

@@ -1,5 +1,6 @@
 import {
   collection,
+  deleteField,
   doc,
   onSnapshot,
   setDoc,
@@ -11,6 +12,36 @@ import { calculateSlotHours, getGMTDateParts, getUKWeekDays } from "./availabili
 
 const COLLECTION = "dailyHours";
 export const DEFAULT_SLEEP_HOURS_PER_DAY = 7;
+export const DEFAULT_HOURS_START_DATE = "2026-12-25";
+
+export function subscribeHoursStartDate(
+  uid: string,
+  onData: (startDate: string) => void,
+  onError: (error: unknown) => void,
+): () => void {
+  const ref = doc(getDb(), "users", uid, "settings", "hoursTracking");
+  return onSnapshot(
+    ref,
+    (snap) => {
+      if (!snap.exists()) {
+        onData(DEFAULT_HOURS_START_DATE);
+        return;
+      }
+      const raw = snap.data();
+      const val = typeof raw?.["startDate"] === "string" ? raw["startDate"] : DEFAULT_HOURS_START_DATE;
+      onData(/^\d{4}-\d{2}-\d{2}$/.test(val) ? val : DEFAULT_HOURS_START_DATE);
+    },
+    onError,
+  );
+}
+
+export async function saveHoursStartDate(uid: string, startDate: string): Promise<void> {
+  await setDoc(
+    doc(getDb(), "users", uid, "settings", "hoursTracking"),
+    { startDate, updatedAt: serverTimestamp() },
+    { merge: true },
+  );
+}
 
 export function subscribeDailyHours(
   uid: string,
@@ -29,6 +60,7 @@ export function subscribeDailyHours(
           sleptHours: typeof data.sleptHours === "number" ? data.sleptHours : undefined,
           kitchenHours: typeof data.kitchenHours === "number" ? data.kitchenHours : undefined,
           gymHours: typeof data.gymHours === "number" ? data.gymHours : undefined,
+          wastedHours: typeof data.wastedHours === "number" ? data.wastedHours : undefined,
           notes: data.notes,
         } as DailyHourLog;
       });
@@ -45,6 +77,7 @@ export async function saveDailyHourLog(
     sleptHours?: number;
     kitchenHours?: number;
     gymHours?: number;
+    wastedHours?: number | null;
     notes?: string;
   },
 ): Promise<void> {
@@ -61,6 +94,11 @@ export async function saveDailyHourLog(
   }
   if (input.gymHours !== undefined && Number.isFinite(input.gymHours)) {
     payload["gymHours"] = Math.max(0, Math.min(24, Math.round(input.gymHours * 100) / 100));
+  }
+  if (input.wastedHours === null) {
+    payload["wastedHours"] = deleteField();
+  } else if (input.wastedHours !== undefined && Number.isFinite(input.wastedHours)) {
+    payload["wastedHours"] = Math.max(0, Math.min(24, Math.round(input.wastedHours * 100) / 100));
   }
   if (input.notes !== undefined) {
     payload["notes"] = input.notes.trim() || null;
@@ -80,6 +118,9 @@ export interface DailyHoursBreakdownRow {
   completedTaskCount: number;
   workHours: number;
   workSessionCount: number;
+  wastedHours: number;
+  hasCustomWasted: boolean;
+  untrackedHours: number;
   totalTrackedHours: number;
 }
 
@@ -93,6 +134,8 @@ export interface HoursReportSummary {
   gymHours: number;
   valuableHours: number;
   workHours: number;
+  wastedHours: number;
+  pendingUntrackedHours: number;
   totalTrackedHours: number;
   completedTaskCount: number;
   workSessionCount: number;
@@ -197,6 +240,7 @@ export function buildHoursReport(params: {
   dailyLogs: DailyHourLog[];
   tasks: TodoTask[];
   workSessions: WorkSession[];
+  trackingStartDate?: string | undefined;
   userCreatedAt?: string | undefined;
 }): HoursReportSummary {
   const {
@@ -206,10 +250,11 @@ export function buildHoursReport(params: {
     dailyLogs,
     tasks,
     workSessions,
-    userCreatedAt,
+    trackingStartDate = DEFAULT_HOURS_START_DATE,
   } = params;
 
-  const todayGMT = getGMTDateParts(new Date()).dateISO;
+  const { dateISO: todayGMT, hour: nowHour, minute: nowMinute } = getGMTDateParts(new Date());
+  const effectiveFloor = trackingStartDate || DEFAULT_HOURS_START_DATE;
 
   let startDate = todayGMT;
   let endDate = todayGMT;
@@ -219,30 +264,26 @@ export function buildHoursReport(params: {
     endDate = selectedDate;
   } else if (period === "week") {
     const week = getUKWeekDays(selectedDate);
-    startDate = week.startOfWeekISO;
+    startDate = week.startOfWeekISO < effectiveFloor ? effectiveFloor : week.startOfWeekISO;
     // Cap at today if viewing the current (or future) week so future days don't inflate default sleep
     endDate = week.endOfWeekISO > todayGMT ? todayGMT : week.endOfWeekISO;
     if (endDate < startDate) {
-      // Viewing a completely future week: show 0 elapsed days
       endDate = "";
     }
   } else if (period === "month") {
     const { start, end } = getMonthRange(selectedMonth);
-    startDate = start;
+    startDate = start < effectiveFloor ? effectiveFloor : start;
     endDate = end > todayGMT ? todayGMT : end;
     if (endDate < startDate) {
       endDate = "";
     }
   } else {
-    // untilNow
+    // untilNow: count strictly from trackingStartDate (default 25/12/2026) up to today
+    startDate = effectiveFloor;
     endDate = todayGMT;
-    startDate = findEarliestTrackedDate(
-      dailyLogs,
-      tasks,
-      workSessions,
-      todayGMT,
-      userCreatedAt,
-    );
+    if (endDate < startDate) {
+      endDate = "";
+    }
   }
 
   const dates = endDate ? enumerateDatesInclusive(startDate, endDate) : [];
@@ -280,6 +321,8 @@ export function buildHoursReport(params: {
   let totalGym = 0;
   let totalValuable = 0;
   let totalWork = 0;
+  let totalWasted = 0;
+  let totalPendingUntracked = 0;
   let totalCompletedTasks = 0;
   let totalWorkSessions = 0;
 
@@ -294,12 +337,24 @@ export function buildHoursReport(params: {
     const valuableHours = roundHours(valInfo.hours);
     const workHours = roundHours(workInfo.hours);
     const totalTrackedHours = roundHours(sleptHours + kitchenHours + gymHours + valuableHours + workHours);
+    const untrackedHours = roundHours(Math.max(0, 24 - totalTrackedHours));
+
+    const isDayEnded = date < todayGMT || (date === todayGMT && nowHour === 23 && nowMinute >= 59);
+    const hasCustomWasted = log?.wastedHours !== undefined;
+    const wastedHours = hasCustomWasted
+      ? roundHours(log!.wastedHours!)
+      : isDayEnded
+        ? untrackedHours
+        : 0;
+    const pendingUntrackedHours = !hasCustomWasted && !isDayEnded ? untrackedHours : 0;
 
     totalSlept += sleptHours;
     totalKitchen += kitchenHours;
     totalGym += gymHours;
     totalValuable += valuableHours;
     totalWork += workHours;
+    totalWasted += wastedHours;
+    totalPendingUntracked += pendingUntrackedHours;
     totalCompletedTasks += valInfo.count;
     totalWorkSessions += workInfo.count;
 
@@ -313,6 +368,9 @@ export function buildHoursReport(params: {
       completedTaskCount: valInfo.count,
       workHours,
       workSessionCount: workInfo.count,
+      wastedHours,
+      hasCustomWasted,
+      untrackedHours,
       totalTrackedHours,
     };
   });
@@ -330,6 +388,8 @@ export function buildHoursReport(params: {
     gymHours: roundHours(totalGym),
     valuableHours: roundHours(totalValuable),
     workHours: roundHours(totalWork),
+    wastedHours: roundHours(totalWasted),
+    pendingUntrackedHours: roundHours(totalPendingUntracked),
     totalTrackedHours: roundHours(totalSlept + totalKitchen + totalGym + totalValuable + totalWork),
     completedTaskCount: totalCompletedTasks,
     workSessionCount: totalWorkSessions,

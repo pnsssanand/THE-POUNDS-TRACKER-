@@ -44,7 +44,7 @@ export function TimeValueQuoteBanner() {
   }, [now]);
 
   return (
-    <Card className="relative overflow-hidden border-emerald-200/90 dark:border-emerald-900/70 bg-gradient-to-r from-emerald-50/80 via-white to-indigo-50/70 dark:from-emerald-950/30 dark:via-zinc-950 dark:to-indigo-950/25 shadow-xs">
+    <Card className="h-full relative overflow-hidden border-emerald-200/90 dark:border-emerald-900/70 bg-gradient-to-r from-emerald-50/80 via-white to-indigo-50/70 dark:from-emerald-950/30 dark:via-zinc-950 dark:to-indigo-950/25 shadow-xs">
       <CardContent className="p-4 sm:p-5 space-y-3">
         {/* Top Row: Tag + Live Second/Minute/Hour Value */}
         <div className="flex flex-wrap items-center justify-between gap-2">
