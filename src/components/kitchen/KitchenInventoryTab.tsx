@@ -16,6 +16,7 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Badge } from "../ui/badge";
+import { Checkbox } from "../ui/checkbox";
 import { Progress } from "../ui/progress";
 import {
   Dialog,
@@ -83,6 +84,45 @@ export function KitchenInventoryTab({
   const [store, setStore] = useState("");
   const [notes, setNotes] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Multi-select state
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [isDeletingSelected, setIsDeletingSelected] = useState(false);
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const handleToggleSelectAll = () => {
+    const allFilteredSelected =
+      filteredItems.length > 0 && filteredItems.every((i) => selectedIds.has(i.id));
+    if (allFilteredSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(filteredItems.map((i) => i.id)));
+    }
+  };
+
+  const handleDeleteSelected = async () => {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return;
+    setIsDeletingSelected(true);
+    try {
+      await Promise.all(ids.map((id) => deleteKitchenItem(uid, id)));
+      toast.success(`Deleted ${ids.length} kitchen item${ids.length === 1 ? "" : "s"}`);
+      setSelectedIds(new Set());
+    } catch (err) {
+      console.error("Failed to delete selected kitchen items:", err);
+      toast.error("Failed to delete selected items");
+    } finally {
+      setIsDeletingSelected(false);
+    }
+  };
 
   // Helper: check if item is already in the unbought shopping list
   const isInShoppingList = (itemName: string): boolean => {
@@ -483,6 +523,52 @@ export function KitchenInventoryTab({
       </div>
 
       {/* Kitchen Items Grid/List */}
+      {!loading && filteredItems.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800">
+          <div className="flex items-center gap-2.5 text-xs">
+            <Checkbox
+              checked={
+                filteredItems.length > 0 && filteredItems.every((i) => selectedIds.has(i.id))
+              }
+              onCheckedChange={handleToggleSelectAll}
+              id="kitchen-inv-select-all"
+            />
+            <label htmlFor="kitchen-inv-select-all" className="font-medium cursor-pointer">
+              Select All ({filteredItems.length})
+            </label>
+            {selectedIds.size > 0 && (
+              <Badge variant="secondary" className="text-[11px]">
+                {selectedIds.size} selected
+              </Badge>
+            )}
+          </div>
+          {selectedIds.size > 0 && (
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="h-7 px-2 text-xs"
+                onClick={() => setSelectedIds(new Set())}
+              >
+                Clear
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="destructive"
+                disabled={isDeletingSelected}
+                className="h-7 px-2.5 text-xs"
+                onClick={handleDeleteSelected}
+              >
+                <Trash2 className="w-3.5 h-3.5 mr-1" />
+                {isDeletingSelected ? "Deleting..." : `Delete Selected (${selectedIds.size})`}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+
       {loading ? (
         <div className="py-12 text-center text-zinc-500 animate-pulse">
           Loading kitchen inventory...
@@ -516,29 +602,37 @@ export function KitchenInventoryTab({
               >
                 <CardContent className="p-4 space-y-3">
                   <div className="flex items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <h3 className="font-bold text-base text-zinc-900 dark:text-zinc-100 truncate">
-                          {item.name}
-                        </h3>
-                        <Badge variant="secondary" className="text-[11px]">
-                          {item.category}
-                        </Badge>
-                        {isLow && (
-                          <Badge
-                            variant="destructive"
-                            className="text-[10px] inline-flex items-center gap-1"
-                          >
-                            <ShoppingCart className="w-3 h-3" />
-                            {inCart ? "Below 20% · In Shopping List" : "Below 20%"}
+                    <div className="flex items-start gap-2.5 min-w-0">
+                      <Checkbox
+                        checked={selectedIds.has(item.id)}
+                        onCheckedChange={() => toggleSelect(item.id)}
+                        className="mt-1 shrink-0"
+                        aria-label={`Select ${item.name}`}
+                      />
+                      <div className="min-w-0">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="font-bold text-base text-zinc-900 dark:text-zinc-100 truncate">
+                            {item.name}
+                          </h3>
+                          <Badge variant="secondary" className="text-[11px]">
+                            {item.category}
                           </Badge>
-                        )}
+                          {isLow && (
+                            <Badge
+                              variant="destructive"
+                              className="text-[10px] inline-flex items-center gap-1"
+                            >
+                              <ShoppingCart className="w-3 h-3" />
+                              {inCart ? "Below 20% · In Shopping List" : "Below 20%"}
+                            </Badge>
+                          )}
+                        </div>
+                        <p className="text-xs text-zinc-500 mt-0.5">
+                          {item.quantity} {item.unit}
+                          {item.estimatedPrice ? ` · Est. ${formatMoney(item.estimatedPrice)}` : ""}
+                          {item.store ? ` · ${item.store}` : ""}
+                        </p>
                       </div>
-                      <p className="text-xs text-zinc-500 mt-0.5">
-                        {item.quantity} {item.unit}
-                        {item.estimatedPrice ? ` · Est. ${formatMoney(item.estimatedPrice)}` : ""}
-                        {item.store ? ` · ${item.store}` : ""}
-                      </p>
                     </div>
 
                     <div className="flex items-center gap-1 shrink-0">

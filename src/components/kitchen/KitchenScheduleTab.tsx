@@ -37,6 +37,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import {
   Select,
@@ -151,6 +152,45 @@ export function KitchenScheduleTab({
   const [isSavingEdit, setIsSavingEdit] = useState(false);
 
   const [brokenImages, setBrokenImages] = useState<Record<string, boolean>>({});
+
+  // Multi-select state
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [isDeletingSelected, setIsDeletingSelected] = useState(false);
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const handleToggleSelectAll = () => {
+    const allFilteredSelected =
+      filteredEntries.length > 0 && filteredEntries.every((i) => selectedIds.has(i.id));
+    if (allFilteredSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(filteredEntries.map((i) => i.id)));
+    }
+  };
+
+  const handleDeleteSelected = async () => {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return;
+    setIsDeletingSelected(true);
+    try {
+      await Promise.all(ids.map((id) => deleteKitchenScheduleEntry(uid, id)));
+      toast.success(`Removed ${ids.length} scheduled meal${ids.length === 1 ? "" : "s"}`);
+      setSelectedIds(new Set());
+    } catch (err) {
+      console.error("Failed to delete selected scheduled meals:", err);
+      toast.error("Failed to remove selected meals");
+    } finally {
+      setIsDeletingSelected(false);
+    }
+  };
 
   // Suggestions from Meal Varieties while typing
   const suggestions = useMemo(() => {
@@ -602,6 +642,52 @@ export function KitchenScheduleTab({
       </div>
 
       {/* Scheduled Meals Grouped by Day / Date / Month */}
+      {!loading && filteredEntries.length > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800">
+          <div className="flex items-center gap-2.5 text-xs">
+            <Checkbox
+              checked={
+                filteredEntries.length > 0 && filteredEntries.every((i) => selectedIds.has(i.id))
+              }
+              onCheckedChange={handleToggleSelectAll}
+              id="kitchen-schedule-select-all"
+            />
+            <label htmlFor="kitchen-schedule-select-all" className="font-medium cursor-pointer">
+              Select All ({filteredEntries.length})
+            </label>
+            {selectedIds.size > 0 && (
+              <Badge variant="secondary" className="text-[11px]">
+                {selectedIds.size} selected
+              </Badge>
+            )}
+          </div>
+          {selectedIds.size > 0 && (
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                variant="ghost"
+                className="h-7 px-2 text-xs"
+                onClick={() => setSelectedIds(new Set())}
+              >
+                Clear
+              </Button>
+              <Button
+                type="button"
+                size="sm"
+                variant="destructive"
+                disabled={isDeletingSelected}
+                className="h-7 px-2.5 text-xs"
+                onClick={handleDeleteSelected}
+              >
+                <Trash2 className="w-3.5 h-3.5 mr-1" />
+                {isDeletingSelected ? "Removing..." : `Delete Selected (${selectedIds.size})`}
+              </Button>
+            </div>
+          )}
+        </div>
+      )}
+
       {loading ? (
         <div className="text-center py-14 text-sm text-zinc-500 animate-pulse">
           Loading kitchen schedule...
@@ -684,13 +770,21 @@ export function KitchenScheduleTab({
 
                         <CardContent className="p-3.5 flex-1 flex flex-col justify-between gap-2">
                           <div className="flex items-start justify-between gap-2">
-                            <div className="min-w-0">
-                              <h4 className="font-bold text-sm text-zinc-900 dark:text-zinc-100 truncate">
-                                {entry.dishName}
-                              </h4>
-                              <p className="text-[11px] text-zinc-500 mt-0.5">
-                                {dayName} • {formatDateUK(entry.date)} • {formatTime12h(entry.time)}
-                              </p>
+                            <div className="flex items-start gap-2 min-w-0">
+                              <Checkbox
+                                checked={selectedIds.has(entry.id)}
+                                onCheckedChange={() => toggleSelect(entry.id)}
+                                aria-label={`Select ${entry.dishName}`}
+                                className="mt-0.5 shrink-0"
+                              />
+                              <div className="min-w-0">
+                                <h4 className="font-bold text-sm text-zinc-900 dark:text-zinc-100 truncate">
+                                  {entry.dishName}
+                                </h4>
+                                <p className="text-[11px] text-zinc-500 mt-0.5">
+                                  {dayName} • {formatDateUK(entry.date)} • {formatTime12h(entry.time)}
+                                </p>
+                              </div>
                             </div>
                             <div className="flex items-center gap-1 shrink-0">
                               <Button

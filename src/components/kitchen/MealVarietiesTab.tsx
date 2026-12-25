@@ -35,6 +35,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Textarea } from "@/components/ui/textarea";
 import {
   ContextMenu,
@@ -136,6 +137,88 @@ export function MealVarietiesTab({ uid, mealVarieties, loading }: MealVarietiesT
   const [copyDialogItem, setCopyDialogItem] = useState<MealVariety | null>(null);
   const [copyTargets, setCopyTargets] = useState<MealType[]>([]);
   const [isCopying, setIsCopying] = useState(false);
+
+  // Multi-select state
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [isDeletingSelected, setIsDeletingSelected] = useState(false);
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const handleToggleSelectAll = () => {
+    const allFilteredSelected =
+      filtered.length > 0 && filtered.every((i) => selectedIds.has(i.id));
+    if (allFilteredSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(filtered.map((i) => i.id)));
+    }
+  };
+
+  const handleDeleteSelected = async () => {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return;
+    setIsDeletingSelected(true);
+    try {
+      await Promise.all(ids.map((id) => deleteMealVariety(uid, id)));
+      toast.success(`Deleted ${ids.length} meal variet${ids.length === 1 ? "y" : "ies"}`);
+      setSelectedIds(new Set());
+    } catch (err) {
+      console.error("Failed to delete selected meal varieties:", err);
+      toast.error("Failed to delete selected varieties");
+    } finally {
+      setIsDeletingSelected(false);
+    }
+  };
+
+  const handleCopySelectedToBLD = async () => {
+    const selectedItems = mealVarieties.filter((m) => selectedIds.has(m.id));
+    if (selectedItems.length === 0) return;
+    setIsCopying(true);
+    try {
+      let created = 0;
+      const tasks: Promise<unknown>[] = [];
+      for (const item of selectedItems) {
+        for (const t of ["breakfast", "lunch", "dinner"] as MealType[]) {
+          if (!hasDishInMealType(item.name, t)) {
+            created++;
+            tasks.push(
+              addMealVariety(uid, {
+                name: item.name,
+                mealType: t,
+                imageUrl: item.imageUrl,
+                imageZoom: item.imageZoom,
+                imagePosX: item.imagePosX,
+                imagePosY: item.imagePosY,
+                imageEnhanced: item.imageEnhanced,
+                prepTimeMinutes: item.prepTimeMinutes,
+                ingredients: item.ingredients,
+                notes: item.notes,
+              }),
+            );
+          }
+        }
+      }
+      if (tasks.length === 0) {
+        toast.info("Selected dishes already exist in Breakfast, Lunch, and Dinner.");
+        return;
+      }
+      await Promise.all(tasks);
+      toast.success(`Copied ${created} item${created === 1 ? "" : "s"} to B / L / D`);
+      setSelectedIds(new Set());
+    } catch (err) {
+      console.error("Failed to copy selected items:", err);
+      toast.error("Failed to copy selected items");
+    } finally {
+      setIsCopying(false);
+    }
+  };
 
   const hasDishInMealType = (dishName: string, type: MealType): boolean => {
     const normalized = dishName.trim().toLowerCase();
@@ -715,6 +798,60 @@ export function MealVarietiesTab({ uid, mealVarieties, loading }: MealVarietiesT
             </div>
           )}
 
+          {/* Multi-select toolbar */}
+          <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-zinc-50 dark:bg-zinc-900/60 border border-zinc-200 dark:border-zinc-800">
+            <div className="flex items-center gap-2.5 text-xs">
+              <Checkbox
+                checked={filtered.length > 0 && filtered.every((i) => selectedIds.has(i.id))}
+                onCheckedChange={handleToggleSelectAll}
+                id="meal-varieties-select-all"
+              />
+              <label htmlFor="meal-varieties-select-all" className="font-medium cursor-pointer">
+                Select All ({filtered.length})
+              </label>
+              {selectedIds.size > 0 && (
+                <Badge variant="secondary" className="text-[11px]">
+                  {selectedIds.size} selected
+                </Badge>
+              )}
+            </div>
+            {selectedIds.size > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="ghost"
+                  className="h-7 px-2 text-xs"
+                  onClick={() => setSelectedIds(new Set())}
+                >
+                  Clear
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="outline"
+                  disabled={isCopying}
+                  className="h-7 px-2.5 text-xs border-violet-300 text-violet-700 hover:bg-violet-50 dark:border-violet-800 dark:text-violet-300"
+                  onClick={handleCopySelectedToBLD}
+                >
+                  <Copy className="w-3.5 h-3.5 mr-1" />
+                  {isCopying ? "Copying..." : "Copy to B / L / D"}
+                </Button>
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="destructive"
+                  disabled={isDeletingSelected}
+                  className="h-7 px-2.5 text-xs"
+                  onClick={handleDeleteSelected}
+                >
+                  <Trash2 className="w-3.5 h-3.5 mr-1" />
+                  {isDeletingSelected ? "Deleting..." : `Delete (${selectedIds.size})`}
+                </Button>
+              </div>
+            )}
+          </div>
+
           <p className="text-[11px] text-zinc-500 dark:text-zinc-400">
             Tip: Right-click any dish card to schedule it or copy &amp; paste it into Breakfast, Lunch, Dinner, or Snacks.
           </p>
@@ -789,9 +926,17 @@ export function MealVarietiesTab({ uid, mealVarieties, loading }: MealVarietiesT
                 <CardContent className="p-4 flex-1 flex flex-col justify-between gap-3">
                   <div className="space-y-1.5">
                     <div className="flex items-start justify-between gap-2">
-                      <h3 className="font-bold text-base text-zinc-900 dark:text-zinc-100 leading-snug">
-                        {item.name}
-                      </h3>
+                      <div className="flex items-center gap-2 min-w-0">
+                        <Checkbox
+                          checked={selectedIds.has(item.id)}
+                          onCheckedChange={() => toggleSelect(item.id)}
+                          aria-label={`Select ${item.name}`}
+                          className="shrink-0"
+                        />
+                        <h3 className="font-bold text-base text-zinc-900 dark:text-zinc-100 leading-snug truncate">
+                          {item.name}
+                        </h3>
+                      </div>
                       <div className="flex items-center gap-1 shrink-0">
                         <Button
                           type="button"

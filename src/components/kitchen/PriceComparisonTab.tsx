@@ -16,6 +16,7 @@ import { Button } from "../ui/button";
 import { Input } from "../ui/input";
 import { Label } from "../ui/label";
 import { Badge } from "../ui/badge";
+import { Checkbox } from "../ui/checkbox";
 import {
   Dialog,
   DialogContent,
@@ -81,6 +82,45 @@ export function PriceComparisonTab({
   const [indiaPriceInr, setIndiaPriceInr] = useState("");
   const [notes, setNotes] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
+
+  // Multi-select state
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [isDeletingSelected, setIsDeletingSelected] = useState(false);
+
+  const toggleSelect = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const handleToggleSelectAll = () => {
+    const allFilteredSelected =
+      filteredItems.length > 0 && filteredItems.every((i) => selectedIds.has(i.id));
+    if (allFilteredSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(filteredItems.map((i) => i.id)));
+    }
+  };
+
+  const handleDeleteSelected = async () => {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return;
+    setIsDeletingSelected(true);
+    try {
+      await Promise.all(ids.map((id) => deletePriceComparisonItem(uid, id)));
+      toast.success(`Deleted ${ids.length} item${ids.length === 1 ? "" : "s"} permanently`);
+      setSelectedIds(new Set());
+    } catch (err) {
+      console.error("Failed to delete selected price comparison items:", err);
+      toast.error("Failed to delete selected items");
+    } finally {
+      setIsDeletingSelected(false);
+    }
+  };
 
   const resetForm = () => {
     setEditingId(null);
@@ -423,6 +463,36 @@ export function PriceComparisonTab({
       </div>
 
       {/* Comparison Table */}
+      {selectedIds.size > 0 && (
+        <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2 rounded-xl bg-red-50/70 dark:bg-red-950/30 border border-red-200 dark:border-red-900">
+          <span className="text-xs font-semibold text-red-700 dark:text-red-300">
+            {selectedIds.size} item{selectedIds.size === 1 ? "" : "s"} selected
+          </span>
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              className="h-7 px-2 text-xs"
+              onClick={() => setSelectedIds(new Set())}
+            >
+              Clear
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              variant="destructive"
+              disabled={isDeletingSelected}
+              className="h-7 px-2.5 text-xs"
+              onClick={handleDeleteSelected}
+            >
+              <Trash2 className="w-3.5 h-3.5 mr-1" />
+              {isDeletingSelected ? "Deleting..." : `Delete Selected (${selectedIds.size})`}
+            </Button>
+          </div>
+        </div>
+      )}
+
       <Card className="shadow-sm">
         <CardContent className="p-0">
           {loading ? (
@@ -442,6 +512,16 @@ export function PriceComparisonTab({
               <Table>
                 <TableHeader>
                   <TableRow>
+                    <TableHead className="w-10">
+                      <Checkbox
+                        checked={
+                          filteredItems.length > 0 &&
+                          filteredItems.every((i) => selectedIds.has(i.id))
+                        }
+                        onCheckedChange={handleToggleSelectAll}
+                        aria-label="Select all price comparison items"
+                      />
+                    </TableHead>
                     <TableHead>Item & Qty</TableHead>
                     <TableHead>UK Price</TableHead>
                     <TableHead>India Price (Same Qty)</TableHead>
@@ -458,7 +538,17 @@ export function PriceComparisonTab({
                     const hasBothPrices = hasUkPrice && hasIndiaPrice;
 
                     return (
-                      <TableRow key={item.id}>
+                      <TableRow
+                        key={item.id}
+                        className={cn(selectedIds.has(item.id) && "bg-emerald-50/50 dark:bg-emerald-950/20")}
+                      >
+                        <TableCell>
+                          <Checkbox
+                            checked={selectedIds.has(item.id)}
+                            onCheckedChange={() => toggleSelect(item.id)}
+                            aria-label={`Select ${item.name}`}
+                          />
+                        </TableCell>
                         <TableCell>
                           <div className="font-semibold text-zinc-900 dark:text-zinc-100">
                             {item.name}
